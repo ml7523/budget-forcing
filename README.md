@@ -10,10 +10,10 @@ Source: <https://huggingface.co/datasets/HuggingFaceH4/MATH-500>.
 
 ## Share this method with CACTest
 
-CACTest currently uses **Git subtree**, not submodules. Keep this directory
-as an independent Git repository during development. After creating a GitHub
-repository named `budget-forcing` under `ml7523`, push the local `main`
-branch. This local checkout already has `origin` configured:
+CACTest currently uses **Git submodules**. Keep this directory as an
+independent Git repository during development. The private GitHub repository
+`ml7523/budget-forcing` is the configured `origin`; push local `main` changes
+there first:
 
 ```bash
 cd /path/to/project/budget_forcing
@@ -22,24 +22,24 @@ git push -u origin main
 ```
 
 To share a reviewed snapshot, start from the latest CACTest `main` and add
-this method on a branch. A contributor with CACTest write access can push the branch
-and open a pull request; otherwise use a fork or ask a teammate to import the
-snapshot.
+this method as a submodule on a branch. A contributor with CACTest write
+access can push the branch and open a pull request; otherwise use a fork or
+ask a teammate to add it. Team members will need access to the private BF
+repository as well as CACTest.
 
 ```bash
 cd /path/to/project/CACTest
 git pull --ff-only origin main
 git switch -c add-budget-forcing
-git remote add bf https://github.com/ml7523/budget-forcing.git
-git fetch bf main
-git subtree add --prefix=budget_forcing bf main --squash
+git submodule add https://github.com/ml7523/budget-forcing.git budget_forcing
+git add .gitmodules budget_forcing
+git commit -m "Add Budget Forcing submodule"
 git push -u origin add-budget-forcing
 ```
 
-After the first import, use `git subtree pull --prefix=budget_forcing bf main
---squash` on a new CACTest branch to share a later version. Do not edit the
-subtree copy and the development repository independently without resolving
-the resulting differences.
+After BF changes are pushed to its own repository, update the submodule
+pointer on a new CACTest branch and commit it. Do not develop inside the
+parent checkout without pushing the BF commit first.
 
 ## Important experiment boundaries
 
@@ -48,8 +48,8 @@ the resulting differences.
   top-k 20, and a custom `math500-v4-coordinate-spans` scorer. `prompt.txt`
   now reproduces the user message from `SC_BF_ALIGNMENT_HANDOFF.md`; the
   backend uses the same chat-template and tokenization calls. The
-  [`CACTest/self_consistency`](https://github.com/muyun-yang/CACTest/tree/main/self_consistency)
-  snapshot supplies the **actual** `math500-v4-coordinate-spans` extractor, voter and
+  [`self_consistency`](https://github.com/muyun-yang/self-consistency)
+  repository supplies the **actual** `math500-v4-coordinate-spans` extractor, voter and
   scorer. Its pinned commit and evaluator file hashes are recorded in every
   BF run. The archived v4 CSVs were checked offline: 57/100 Single, 40/100 SC,
   0 per-question extraction/vote/correctness mismatches; the Single rows also
@@ -89,11 +89,11 @@ python -m unittest discover -s tests -v
 ```
 
 If the VM image already has CUDA-enabled PyTorch, check that `torch.cuda.is_available()`
-is true after installing requirements. Clone **CACTest and budget_forcing**
-as sibling directories on the VM. The shared evaluator comes from
-`CACTest/self_consistency/`, a normal Git subtree directory. The independent
-SC development repository may be private. `--sc-repo` can point to another
-checkout if needed; record the exact evaluator version and source hashes.
+is true after installing requirements. Clone **self_consistency and
+budget_forcing** as sibling directories on the VM, or initialize both
+submodules in CACTest. The SC repository is private and requires its own
+access. `--sc-repo` can point to another checkout if needed; record the exact
+evaluator version and source hashes.
 
 ## Run: small pilot first
 
@@ -139,8 +139,8 @@ The included reference CSVs can be checked for question IDs, exact question
 text, unique IDs, and gold strings without loading a model:
 
 ```bash
-python -m sllm_exp.check_reference ../CACTest/self_consistency/results/baselines/single_sc/benchmark/*7e9a009c.csv
-python -m sllm_exp.check_reference ../CACTest/self_consistency/results/baselines/single_sc/benchmark/*b76c079e.csv
+python -m sllm_exp.check_reference ../self_consistency/results/baselines/single_sc/benchmark/*7e9a009c.csv
+python -m sllm_exp.check_reference ../self_consistency/results/baselines/single_sc/benchmark/*b76c079e.csv
 ```
 
 `tests/test_archived_alignment.py` performs the offline v4 answer and score

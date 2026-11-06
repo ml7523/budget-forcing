@@ -9,19 +9,18 @@ import sys
 
 def resolve_sc_repo(path: Path | None = None) -> Path:
     if path is None:
-        # Prefer the shared CACTest snapshot, which is accessible to the team
-        # even when the SC development repository is private. Also support BF
-        # as a subtree inside CACTest, and an independent sibling SC checkout.
+        # BF and SC can be sibling repositories or sibling submodules inside
+        # CACTest. The second location supports separate local checkouts.
         base = Path(__file__).resolve().parents[2]
-        candidates = (base / "CACTest/self_consistency", base / "self_consistency")
+        candidates = (base / "self_consistency", base / "CACTest/self_consistency")
         path = next((p for p in candidates if (p / "src/evaluation/math500.py").is_file()),
                     candidates[0])
     path = path.expanduser().resolve()
     required = path / "src/evaluation/math500.py"
     if not required.is_file():
         raise FileNotFoundError(
-            f"Shared scorer not found at {required}; clone CACTest beside budget_forcing "
-            "or pass --sc-repo /path/to/CACTest/self_consistency"
+            f"Shared scorer not found at {required}; initialize the SC submodule "
+            "or pass --sc-repo /path/to/self_consistency"
         )
     return path
 

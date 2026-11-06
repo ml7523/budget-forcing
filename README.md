@@ -1,4 +1,4 @@
-# Yuetong: Budget Forcing and Continue pilots
+# Budget Forcing and Continue pilots
 
 This directory contains Yuetong Lin's Budget Forcing (BF) baseline and a
 same-state Continue-only K=2 pilot for the Group 10 test-time-compute project.

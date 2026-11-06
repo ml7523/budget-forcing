@@ -12,17 +12,17 @@ Source: <https://huggingface.co/datasets/HuggingFaceH4/MATH-500>.
 
 CACTest currently uses **Git subtree**, not submodules. Keep this directory
 as an independent Git repository during development. After creating a GitHub
-repository for it, push the local `main` branch:
+repository named `budget-forcing` under `ml7523`, push the local `main`
+branch. This local checkout already has `origin` configured:
 
 ```bash
 cd /path/to/project/budget_forcing
-git remote add origin https://github.com/YOUR_GITHUB_USERNAME/budget-forcing.git
+git remote -v
 git push -u origin main
 ```
 
 To share a reviewed snapshot, start from the latest CACTest `main` and add
-this method on a branch. Use your actual method repository URL in place of
-the placeholder. A contributor with CACTest write access can push the branch
+this method on a branch. A contributor with CACTest write access can push the branch
 and open a pull request; otherwise use a fork or ask a teammate to import the
 snapshot.
 
@@ -30,7 +30,7 @@ snapshot.
 cd /path/to/project/CACTest
 git pull --ff-only origin main
 git switch -c add-budget-forcing
-git remote add bf https://github.com/YOUR_GITHUB_USERNAME/budget-forcing.git
+git remote add bf https://github.com/ml7523/budget-forcing.git
 git fetch bf main
 git subtree add --prefix=budget_forcing bf main --squash
 git push -u origin add-budget-forcing

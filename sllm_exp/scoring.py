@@ -1,4 +1,4 @@
-"""Use the team's exact MATH-500 extractor, voter, and grader from the SC repo."""
+"""Use the team's exact MATH-500 extractor, voter, and grader."""
 
 from __future__ import annotations
 
@@ -9,13 +9,19 @@ import sys
 
 def resolve_sc_repo(path: Path | None = None) -> Path:
     if path is None:
-        # BF and SC are sibling projects under project/.
-        path = Path(__file__).resolve().parents[2] / "self_consistency"
+        # Prefer the shared CACTest snapshot, which is accessible to the team
+        # even when the SC development repository is private. Also support BF
+        # as a subtree inside CACTest, and an independent sibling SC checkout.
+        base = Path(__file__).resolve().parents[2]
+        candidates = (base / "CACTest/self_consistency", base / "self_consistency")
+        path = next((p for p in candidates if (p / "src/evaluation/math500.py").is_file()),
+                    candidates[0])
     path = path.expanduser().resolve()
     required = path / "src/evaluation/math500.py"
     if not required.is_file():
         raise FileNotFoundError(
-            f"Shared scorer not found at {required}; clone the SC repository beside budget_forcing"
+            f"Shared scorer not found at {required}; clone CACTest beside budget_forcing "
+            "or pass --sc-repo /path/to/CACTest/self_consistency"
         )
     return path
 

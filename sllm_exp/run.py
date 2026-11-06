@@ -21,7 +21,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--check-data", action="store_true", help="Validate dataset without loading a model")
     p.add_argument("--method", choices=["single", "bf", "continue"])
     p.add_argument("--model", help="Explicit HF model ID, e.g. Qwen/Qwen3-14B")
-    p.add_argument("--sc-repo", type=Path, help="Sibling self_consistency repo with the shared v4 scorer")
+    p.add_argument("--sc-repo", type=Path, help="CACTest/self_consistency snapshot with the shared v4 scorer")
     p.add_argument("--revision", help="HF model commit/revision; recorded in manifest")
     p.add_argument("--quantization", choices=["none", "bnb4"], default="none")
     p.add_argument("--bnb-quant-type", choices=["nf4", "fp4"], default="nf4")

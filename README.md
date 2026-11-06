@@ -8,15 +8,48 @@ MATH-500 **test** JSONL (500 rows), pinned to HuggingFaceH4 commit
 `35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132`.
 Source: <https://huggingface.co/datasets/HuggingFaceH4/MATH-500>.
 
+## Share this method with CACTest
+
+CACTest currently uses **Git subtree**, not submodules. Keep this directory
+as an independent Git repository during development. After creating a GitHub
+repository for it, push the local `main` branch:
+
+```bash
+cd /path/to/project/budget_forcing
+git remote add origin https://github.com/YOUR_GITHUB_USERNAME/budget-forcing.git
+git push -u origin main
+```
+
+To share a reviewed snapshot, start from the latest CACTest `main` and add
+this method on a branch. Use your actual method repository URL in place of
+the placeholder. A contributor with CACTest write access can push the branch
+and open a pull request; otherwise use a fork or ask a teammate to import the
+snapshot.
+
+```bash
+cd /path/to/project/CACTest
+git pull --ff-only origin main
+git switch -c add-budget-forcing
+git remote add bf https://github.com/YOUR_GITHUB_USERNAME/budget-forcing.git
+git fetch bf main
+git subtree add --prefix=budget_forcing bf main --squash
+git push -u origin add-budget-forcing
+```
+
+After the first import, use `git subtree pull --prefix=budget_forcing bf main
+--squash` on a new CACTest branch to share a later version. Do not edit the
+subtree copy and the development repository independently without resolving
+the resulting differences.
+
 ## Important experiment boundaries
 
 - The existing teammate report used **Qwen3-0.6B**, indices **10–109**,
   seed `42 + absolute_index`, thinking mode, temperature 0.6, top-p 0.95,
   top-k 20, and a custom `math500-v4-coordinate-spans` scorer. `prompt.txt`
   now reproduces the user message from `SC_BF_ALIGNMENT_HANDOFF.md`; the
-  backend uses the same chat-template and tokenization calls. The sibling
-  [`self_consistency`](https://github.com/muyun-yang/self-consistency) checkout
-  supplies the **actual** `math500-v4-coordinate-spans` extractor, voter and
+  backend uses the same chat-template and tokenization calls. The
+  [`CACTest/self_consistency`](https://github.com/muyun-yang/CACTest/tree/main/self_consistency)
+  snapshot supplies the **actual** `math500-v4-coordinate-spans` extractor, voter and
   scorer. Its pinned commit and evaluator file hashes are recorded in every
   BF run. The archived v4 CSVs were checked offline: 57/100 Single, 40/100 SC,
   0 per-question extraction/vote/correctness mismatches; the Single rows also
@@ -56,9 +89,11 @@ python -m unittest discover -s tests -v
 ```
 
 If the VM image already has CUDA-enabled PyTorch, check that `torch.cuda.is_available()`
-is true after installing requirements. Copy/clone **both sibling projects**
-(`budget_forcing/` and `self_consistency/`) to the VM, or run them as sibling
-submodules inside CACTest. `--sc-repo` can point to a different SC checkout.
+is true after installing requirements. Clone **CACTest and budget_forcing**
+as sibling directories on the VM. The shared evaluator comes from
+`CACTest/self_consistency/`, a normal Git subtree directory. The independent
+SC development repository may be private. `--sc-repo` can point to another
+checkout if needed; record the exact evaluator version and source hashes.
 
 ## Run: small pilot first
 
@@ -104,8 +139,8 @@ The included reference CSVs can be checked for question IDs, exact question
 text, unique IDs, and gold strings without loading a model:
 
 ```bash
-python -m sllm_exp.check_reference ../self_consistency/results/baselines/single_sc/benchmark/*7e9a009c.csv
-python -m sllm_exp.check_reference ../self_consistency/results/baselines/single_sc/benchmark/*b76c079e.csv
+python -m sllm_exp.check_reference ../CACTest/self_consistency/results/baselines/single_sc/benchmark/*7e9a009c.csv
+python -m sllm_exp.check_reference ../CACTest/self_consistency/results/baselines/single_sc/benchmark/*b76c079e.csv
 ```
 
 `tests/test_archived_alignment.py` performs the offline v4 answer and score

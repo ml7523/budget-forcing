@@ -217,7 +217,13 @@ def main(argv: list[str] | None = None) -> int:
                     args.action_tokens, problem_seed, args.k)
             scored_outputs = []
             for rollout, result in enumerate(outputs):
-                score = score_final(item["answer"], result.final_text,
+                # SC grades the full decoded response after confirming that
+                # thinking ended. Use the same scorer input for BF; the
+                # evaluator itself keeps only text after the last </think>.
+                clean_decode = getattr(backend, "decode_clean", backend.decode)
+                scorable_response = (clean_decode(result.output_ids)
+                                     if result.final_text is not None else None)
+                score = score_final(item["answer"], scorable_response,
                                     question=item["problem"], sc_repo=sc_repo)
                 scored_outputs.append({
                     "index": index, "unique_id": item["unique_id"],

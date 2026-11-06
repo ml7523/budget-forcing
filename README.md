@@ -53,7 +53,8 @@ parent checkout without pushing the BF commit first.
   scorer. Its pinned commit and evaluator file hashes are recorded in every
   BF run. The archived v4 CSVs were checked offline: 57/100 Single, 40/100 SC,
   0 per-question extraction/vote/correctness mismatches; the Single rows also
-  have 0 mismatches through BF's scoring entry point.
+  have 0 mismatches through BF's scoring entry point. BF grades the complete
+  clean decoded response after confirming that thinking ended, as SC does.
 - The historical runs used Transformers 5.20.2, which is pinned here. Their
   model revision was not pinned, and this new BF method makes additional
   generation calls, so a matching per-question seed does not imply identical

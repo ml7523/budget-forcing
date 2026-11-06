@@ -37,19 +37,19 @@ def load_shared_scorer(path: Path):
     return math500
 
 
-def extract_final_candidate(final_text: str | None, sc_repo: Path | None = None) -> str | None:
-    if not final_text:
+def extract_final_candidate(response_text: str | None, sc_repo: Path | None = None) -> str | None:
+    if not response_text:
         return None
     scorer = load_shared_scorer(resolve_sc_repo(sc_repo))
-    return scorer.extract_math_answer(final_text.replace("<|im_end|>", ""))
+    return scorer.extract_math_answer(response_text.replace("<|im_end|>", ""))
 
 
-def score_final(gold: str, final_text: str | None, question: str,
+def score_final(gold: str, response_text: str | None, question: str,
                 sc_repo: Path | None = None) -> dict:
     scorer = load_shared_scorer(resolve_sc_repo(sc_repo))
     # For one BF trajectory, use the same one-sample vote as the historical
     # Single baseline. An unparseable candidate abstains.
-    candidate = extract_final_candidate(final_text, sc_repo)
+    candidate = extract_final_candidate(response_text, sc_repo)
     voted = scorer.math_majority_vote([candidate], question=question)
     return {
         "correct": bool(scorer.math_answers_equivalent(gold.strip(), voted, question=question)),

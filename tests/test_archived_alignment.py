@@ -47,10 +47,9 @@ class ArchivedAlignmentTests(unittest.TestCase):
 
                 if expected_correct == 57:  # Existing one-sample control.
                     for row in rows:
-                        raw = json.loads(row["raw_responses"])[0]
                         complete = json.loads(row["has_thinking_end"])[0]
-                        final = raw.split("</think>", 1)[-1] if complete and "</think>" in raw else None
-                        bf_score = score_final(row["gold_answer"], final, row["question"], repo)
+                        response = json.loads(row["responses"])[0] if complete else None
+                        bf_score = score_final(row["gold_answer"], response, row["question"], repo)
                         self.assertEqual(bf_score["extracted_answer"],
                                          json.loads(row["sample_answers"])[0])
                         self.assertEqual(bf_score["voted_answer"] or "", row["voted_answer"])

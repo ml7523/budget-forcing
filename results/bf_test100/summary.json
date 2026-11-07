@@ -1,0 +1,24 @@
+{
+  "completed_problems": 100,
+  "actual_model_generated_tokens_all_calls": 133303,
+  "actual_input_tokens_processed_all_calls": 193866,
+  "skipped_without_unfinished_state": 0,
+  "scored_rollouts": 100,
+  "correct": 58,
+  "accuracy": 0.58,
+  "answer_coverage": 0.8,
+  "abstention_rate": 0.2,
+  "truncation_rate": 0.19,
+  "forced_think_end_rate": 0.5,
+  "mean_wait_interventions": 0.56,
+  "missing_think_start_count": 0,
+  "mean_charged_tokens_per_rollout": 1334.09,
+  "mean_input_tokens_processed_per_rollout": 1938.66,
+  "mean_seconds_per_rollout_including_shared_prefix": 43.291567235880045,
+  "finish_reasons": {
+    "forced_think_end/eos": 32,
+    "forced_think_end/length": 18,
+    "natural_think_end/eos": 49,
+    "natural_think_end/length": 1
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "config_hash": "3e3c2d0ac15a33fd056fbd3e800f9d293d923cb059a9f02e47ffaddb937ded43",
+  "config": {
+    "method": "bf",
+    "model": "Qwen/Qwen3-0.6B",
+    "revision_requested": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "quantization": "none",
+    "bnb_quant_type": "nf4",
+    "bnb_double_quant": false,
+    "compute_dtype": "bfloat16",
+    "prompt_template": "Solve the following math problem step by step.\n\nAt the end of your response, write exactly one line beginning with\n\"Final answer:\" followed by your final answer.\n\nProblem:\n{question}\n",
+    "start_index": 10,
+    "num_problems": 100,
+    "budget": 2048,
+    "think_limit": 1536,
+    "max_waits": 1,
+    "prefix_tokens": 512,
+    "action_tokens": 512,
+    "k": 2,
+    "seed": 42,
+    "dataset_sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132",
+    "dataset_source": "https://huggingface.co/datasets/HuggingFaceH4/MATH-500/resolve/6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be/test.jsonl",
+    "scorer": "math500-v4-coordinate-spans",
+    "sc_repo_commit": null,
+    "scorer_source_sha256": {
+      "src/evaluation/math500.py": "16c752fd0a7f8e9b3d3034c395d105234503a1af4987e1e6f0e2751fc29e3e88",
+      "src/evaluation/normalization.py": "ea05f9ff3e9afea58ca3afa2eeb14971b7bbf5a9a13d3c79af61ebd415896242"
+    },
+    "timing_scope": "sum of model.generate calls; excludes model load, parsing and control overhead",
+    "wait_text": " Wait",
+    "sampling": {
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k": 20
+    },
+    "source_sha256": {
+      "sllm_exp/backend.py": "768de0a85deedc64e0b04d60716b861dbf2507a2be25440ccd4b4fd96cffabe4",
+      "sllm_exp/methods.py": "d79d58e154f875d9f597944179fcfa047d5c400339ab1d509cc1ba3f7d7f4016",
+      "sllm_exp/scoring.py": "759df4b3ce31d26901ec722289826fd8fd141dcac1a7483893e2b3a71a63c814",
+      "sllm_exp/run.py": "a656628026528bf684c4ebd32200b7dcb33210c427b3f1c7f8205f848fb09947",
+      "sllm_exp/data.py": "94154a11b1f92242b39926dfc5f8f9c44a0500a1284eba34ab22a741cdcce1de",
+      "prompt.txt": "e4a2d7a99940ae29e7e801f03c455946eac5c77689e745ab0631130aa72ffaa4",
+      "requirements.txt": "29ddeb8a575c3a2fcd8519f83487edcbd4d1e94b43cfb3caf083d572de89525f",
+      "requirements-4bit.txt": "584c806efc2b9cb3f176b622009b5c86639702db73ff65cb1341174a1ab95d8d"
+    }
+  },
+  "sc_repo_path": "/home/yl6399/self_consistency",
+  "created_unix": 1794021966.7797601,
+  "resolved_model_commit": null,
+  "runtime": {
+    "torch": "2.15.0",
+    "transformers": "5.20.2",
+    "accelerate": "1.15.0",
+    "math-verify": "0.9.0"
+  },
+  "device_map": {},
+  "gpu_names": [
+    "NVIDIA L4"
+  ]
+}

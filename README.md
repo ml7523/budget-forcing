@@ -2,7 +2,8 @@
 
 This directory contains Yuetong Lin's Budget Forcing (BF) baseline and a
 same-state Continue-only K=2 pilot for the Group 10 test-time-compute project.
-No GPU experiment has been run yet. The provided dataset is the official
+The 100-question paired BF/Single GPU pilot is documented in
+[`BUDGET_FORCING_REPORT.md`](BUDGET_FORCING_REPORT.md). The provided dataset is the official
 MATH-500 **test** JSONL (500 rows), pinned to HuggingFaceH4 commit
 `6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be` and SHA-256
 `35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132`.
@@ -75,7 +76,9 @@ Use a GCP G2 L4 VM for Qwen3-0.6B BF16 alignment. The proposed Qwen3-14B
 4-bit follow-up can also be piloted on L4 using `--quantization bnb4` and
 `requirements-4bit.txt`; check VRAM with `nvidia-smi` first. A100 BF16 is a
 separate 14B setup. Do not compare BF16 and 4-bit as if only the method
-changed. Use a CUDA/PyTorch image, at least 100GB of disk, and verify drivers:
+changed. The completed pilot used Debian 13 with the Google GPU driver
+installer. Use at least 100GB of disk and verify the driver before installing
+CUDA-enabled PyTorch:
 
 ```bash
 nvidia-smi

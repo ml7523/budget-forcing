@@ -8,7 +8,9 @@ from unittest.mock import patch
 
 from sllm_exp.backend import Chunk
 from sllm_exp.data import load_math500, select_rows
-from sllm_exp.methods import budget_forcing, continue_rollouts, final_text
+from sllm_exp.methods import (budget_forcing, collect_reasoning_state,
+                              complete_early_state, continue_from_state,
+                              continue_rollouts, final_text)
 from sllm_exp.run import _load_completed, _summarize
 from sllm_exp.run import main as run_main
 from sllm_exp.check_reference import compare_csv
@@ -73,6 +75,49 @@ class MethodTests(unittest.TestCase):
         self.assertEqual(results[0].charged_tokens, 6)
         self.assertEqual(results[1].final_text, "42")
         self.assertEqual(b.calls[1][0], b.calls[3][0])
+
+    def test_continue_can_reuse_serialized_state_without_regenerating_prefix(self):
+        prefix_backend = FakeBackend([Chunk([1, 2], "length", 1)])
+        state = collect_reasoning_state(prefix_backend, [99], 2, 42)
+        restored = json.loads(json.dumps(state))
+        branch_backend = FakeBackend([
+            Chunk([3], "length", 2), Chunk([7, 4, 0], "eos", 3),
+            Chunk([3], "length", 4), Chunk([7, 4, 0], "eos", 5),
+        ])
+        results = continue_from_state(branch_backend, restored, 8, 1, 42, 2)
+        self.assertEqual(len(prefix_backend.calls), 1)
+        self.assertEqual(branch_backend.calls[0][0], [99, 1, 2])
+        self.assertEqual(branch_backend.calls[2][0], [99, 1, 2])
+        self.assertNotEqual(branch_backend.calls[0][2], branch_backend.calls[2][2])
+        self.assertEqual([r.charged_tokens for r in results], [6, 6])
+        self.assertEqual([r.seconds for r in results], [6, 10])
+        self.assertEqual(restored, state)
+
+    def test_continue_rejects_changed_state(self):
+        state = collect_reasoning_state(FakeBackend([Chunk([1, 2], "length", 1)]),
+                                        [99], 2, 42)
+        state["prefix_ids"][0] = 3
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            continue_from_state(FakeBackend([]), state, 8, 1, 42)
+
+    def test_early_think_end_finishes_answer_outside_counterfactual(self):
+        b = FakeBackend([Chunk([1, 7], "think_end", 1),
+                         Chunk([4, 0], "eos", 2)])
+        state = collect_reasoning_state(b, [99], 4, 42)
+        self.assertFalse(state["eligible_for_counterfactual"])
+        self.assertEqual(continue_from_state(b, state, 8, 1, 42), [])
+        result = complete_early_state(b, state, 8, 42)
+        self.assertEqual(result.final_text, "42")
+        self.assertEqual(result.charged_tokens, 4)
+        self.assertEqual(b.calls[1][0], [99, 1, 7])
+
+    def test_early_eos_is_scored_without_another_generation(self):
+        b = FakeBackend([Chunk([1, 0], "eos", 1)])
+        state = collect_reasoning_state(b, [99], 4, 42)
+        result = complete_early_state(b, state, 8, 42)
+        self.assertIsNone(result.final_text)
+        self.assertEqual(result.finish_reason, "early_eos")
+        self.assertEqual(len(b.calls), 1)
 
     def test_no_answer_from_unfinished_thinking(self):
         b = FakeBackend([])
@@ -152,6 +197,34 @@ class MethodTests(unittest.TestCase):
             self.assertEqual(_load_completed(path), {10})
             self.assertEqual(_summarize(path)["accuracy"], 1.0)
 
+    def test_counterfactual_summary_separates_early_problems(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.jsonl"
+            common = {"actual_model_generated_tokens": 6,
+                      "actual_input_tokens_processed": 10,
+                      "actual_model_seconds": 3}
+            scored = {"correct": True, "has_answer": True, "truncated": False,
+                      "charged_tokens": 6, "seconds": 2.5,
+                      "forced_think_end": False, "wait_interventions": 0,
+                      "input_tokens_processed": 8, "finish_reason": "continue/eos"}
+            records = [
+                {**common, "index": 0,
+                 "continue_state": {"eligible_for_counterfactual": True},
+                 "results": [scored, {**scored, "correct": False}],
+                 "early_completion": None},
+                {**common, "index": 1,
+                 "continue_state": {"eligible_for_counterfactual": False},
+                 "results": [], "early_completion": {**scored, "correct": True}},
+            ]
+            path.write_text("".join(json.dumps(record) + "\n" for record in records))
+            summary = _summarize(path)
+            self.assertEqual(summary["accuracy"], 0.5)
+            self.assertEqual(summary["accuracy_scope"], "eligible_counterfactual_rollouts_only")
+            self.assertEqual(summary["eligible_state_count"], 1)
+            self.assertEqual(summary["early_completed_problems"], 1)
+            self.assertEqual(summary["early_completion_accuracy"], 1)
+            self.assertEqual(summary["actual_model_seconds_all_calls"], 6)
+
     def test_math_verify_accepts_dataset_gold(self):
         try:
             import math_verify  # noqa: F401
@@ -193,6 +266,49 @@ class MethodTests(unittest.TestCase):
             self.assertEqual(json.loads(records[0])["results"][0]["charged_tokens"], 6)
             self.assertEqual(json.loads((Path(tmp) / "summary.json").read_text())
                              ["completed_problems"], 1)
+
+    def test_continue_cli_saves_state_and_separates_early_completion(self):
+        class RunnerBackend(FakeBackend):
+            def __init__(self, *args):
+                super().__init__([
+                    Chunk([1, 2], "length", 1),
+                    Chunk([3], "length", 2), Chunk([7, 4, 0], "eos", 3),
+                    Chunk([3], "length", 4), Chunk([7, 4, 0], "eos", 5),
+                    Chunk([1, 7], "think_end", 6), Chunk([4, 0], "eos", 7),
+                ])
+                self.model = SimpleNamespace(config=SimpleNamespace(_commit_hash="test-commit"))
+                self.tokenizer = SimpleNamespace(init_kwargs={})
+                self.torch = SimpleNamespace(cuda=SimpleNamespace(
+                    device_count=lambda: 0, get_device_name=lambda i: "fake"))
+
+            def prompt_info(self, question):
+                return {"user_prompt": question, "chat_prompt": "mock chat", "ids": [99]}
+
+        with TemporaryDirectory() as tmp:
+            args = ["--method", "continue", "--model", "fake-model",
+                    "--start-index", "0", "--num-problems", "2",
+                    "--budget", "8", "--prefix-tokens", "2",
+                    "--action-tokens", "1", "--k", "2", "--output", tmp]
+            with patch("sllm_exp.backend.HFBackend", RunnerBackend), \
+                 patch("sllm_exp.run.version", return_value="test"), \
+                 patch("sllm_exp.scoring.load_shared_scorer",
+                       return_value=SimpleNamespace(EVALUATION_VERSION="test-v4")), \
+                 patch("sllm_exp.scoring.score_final", return_value={
+                     "correct": True, "has_answer": True, "parse_error": None}):
+                self.assertEqual(run_main(args), 0)
+            records = [json.loads(line) for line in
+                       (Path(tmp) / "results.jsonl").read_text().splitlines()]
+            self.assertEqual(len(records[0]["results"]), 2)
+            self.assertEqual(records[0]["actual_model_generated_tokens"], 10)
+            self.assertEqual(records[0]["actual_model_seconds"], 15)
+            self.assertEqual(records[0]["results"][0]["state_sha256"],
+                             records[0]["continue_state"]["state_sha256"])
+            self.assertEqual(records[1]["results"], [])
+            self.assertEqual(records[1]["early_completion"]["final_text"], "42")
+            summary = json.loads((Path(tmp) / "summary.json").read_text())
+            self.assertEqual(summary["scored_rollouts"], 2)
+            self.assertEqual(summary["early_completed_problems"], 1)
+            self.assertEqual(summary["actual_model_generated_tokens_all_calls"], 14)
 
 
 if __name__ == "__main__":

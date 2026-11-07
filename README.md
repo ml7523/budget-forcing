@@ -113,8 +113,40 @@ python -m sllm_exp.run --method bf --model Qwen/Qwen3-0.6B \
 python -m sllm_exp.run --method continue --model Qwen/Qwen3-0.6B \
   --start-index 0 --num-problems 5 \
   --budget 2048 --prefix-tokens 512 --action-tokens 512 --k 2 \
-  --output runs/continue_dev5
+  --output runs/continue_v2_dev5
 ```
+
+### Continue v2: shared states and counterfactual costs
+
+Use a **new output directory** with this version; the manifest rejects an old
+Continue run because the source hashes and result format changed. Pin the same
+model revision used by other methods with `--revision` when making comparisons.
+The `continue_state` object in each `results.jsonl` row contains the exact
+prompt and generated prefix token IDs, prefix seed, stopping reason, and a
+state hash. Other actions can read that object and start from the same token
+state. The Python entry points are `collect_reasoning_state()` and
+`continue_from_state()` in `sllm_exp/methods.py`; the CLI calls both. The state
+contains no gold answer, but all actions must use the same model checkpoint
+and tokenizer to interpret its token IDs.
+
+If the prefix is still unfinished, `results` contains K independent Continue
+rollouts from that state. Each rollout receives at most `--action-tokens`
+incremental action tokens, then the common finish policy uses the remainder of
+its own `--budget`. The prefix is included in each outcome's logical token
+budget. K is for **offline counterfactual label collection**, so all K calls
+count toward actual data-collection cost, while the prefix is physically
+generated once. The 2048-token cap applies separately to each candidate
+outcome; a deployed policy would pay only for the actions it actually takes.
+The summary's `accuracy` is explicitly conditional on eligible rollouts and
+is **not** per-problem accuracy or a best-of-K result.
+
+If the prefix already closed thinking, `early_completion` contains one finished
+answer under the same per-problem budget. If it already reached EOS, that
+output is scored without another generation call. These problems are excluded
+from the conditional K-way comparison and counted under `early_completion_*`
+in the summary. `actual_model_generated_tokens_all_calls`,
+`actual_input_tokens_processed_all_calls`, and `actual_model_seconds_all_calls`
+measure the entire offline collection, counting shared prefix generation once.
 
 After settling BF parameters on separate development questions, run the frozen
 100-question slice on Qwen3-0.6B. This matches the teammate's **model size,

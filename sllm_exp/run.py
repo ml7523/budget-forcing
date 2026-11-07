@@ -71,14 +71,32 @@ def _append(f, obj: dict) -> None:
 def _summarize(path: Path) -> dict:
     records = [json.loads(line) for line in path.read_text().splitlines()]
     results = [result for record in records for result in record["results"]]
+    early = [record["early_completion"] for record in records
+             if record.get("early_completion") is not None]
     done = records
     totals = {
         "completed_problems": len(done),
         "actual_model_generated_tokens_all_calls": sum(r["actual_model_generated_tokens"] for r in done),
         "actual_input_tokens_processed_all_calls": sum(r["actual_input_tokens_processed"] for r in done),
-        "skipped_without_unfinished_state": sum(not r["results"] for r in done),
+        "skipped_without_unfinished_state": sum(
+            not r["results"] and r.get("early_completion") is None for r in done),
         "scored_rollouts": len(results),
     }
+    if any(record.get("continue_state") is not None for record in records):
+        totals.update({
+            "accuracy_scope": "eligible_counterfactual_rollouts_only",
+            "eligible_state_count": sum(
+                record["continue_state"]["eligible_for_counterfactual"]
+                for record in records if record.get("continue_state") is not None),
+            "ineligible_state_count": len(early),
+            "early_completed_problems": len(early),
+            "early_completion_correct": sum(result["correct"] for result in early),
+            "early_completion_accuracy": (mean(result["correct"] for result in early)
+                                          if early else None),
+            "actual_model_seconds_all_calls": sum(
+                record.get("actual_model_seconds", 0) for record in records),
+            "counterfactual_rollouts_are_not_per_problem_predictions": True,
+        })
     if not results:
         return totals
     return {
@@ -177,7 +195,8 @@ def main(argv: list[str] | None = None) -> int:
                                     "created_unix": time.time()})
     completed = _load_completed(results_path)
     from .backend import HFBackend
-    from .methods import budget_forcing, continue_rollouts, single
+    from .methods import (budget_forcing, collect_reasoning_state,
+                          complete_early_state, continue_from_state, single)
 
     backend = HFBackend(args.model, args.revision, template, args.quantization,
                         args.bnb_quant_type, args.bnb_double_quant)
@@ -207,16 +226,27 @@ def main(argv: list[str] | None = None) -> int:
             if args.method == "single":
                 outputs = [single(backend, prompt, args.budget, problem_seed)]
                 state = None
+                early_output = None
             elif args.method == "bf":
                 outputs = [budget_forcing(backend, prompt, args.budget,
                                           args.think_limit, problem_seed, args.max_waits)]
                 state = None
+                early_output = None
             else:
-                state, outputs = continue_rollouts(
-                    backend, prompt, args.budget, args.prefix_tokens,
-                    args.action_tokens, problem_seed, args.k)
+                state = collect_reasoning_state(backend, prompt,
+                                                args.prefix_tokens, problem_seed)
+                outputs = continue_from_state(backend, state, args.budget,
+                                              args.action_tokens, problem_seed, args.k)
+                early_output = (None if state["eligible_for_counterfactual"] else
+                                complete_early_state(backend, state, args.budget,
+                                                     problem_seed))
             scored_outputs = []
-            for rollout, result in enumerate(outputs):
+            early_scored = None
+            targets = [(rollout, result, "counterfactual")
+                       for rollout, result in enumerate(outputs)]
+            if early_output is not None:
+                targets.append((-1, early_output, "early_completion"))
+            for rollout, result, role in targets:
                 # SC grades the full decoded response after confirming that
                 # thinking ended. Use the same scorer input for BF; the
                 # evaluator itself keeps only text after the last </think>.
@@ -225,10 +255,12 @@ def main(argv: list[str] | None = None) -> int:
                                      if result.final_text is not None else None)
                 score = score_final(item["answer"], scorable_response,
                                     question=item["problem"], sc_repo=sc_repo)
-                scored_outputs.append({
+                scored = {
                     "index": index, "unique_id": item["unique_id"],
                     "problem": item["problem"], "gold": item["answer"].strip(),
                     "problem_seed": problem_seed, "rollout": rollout,
+                    "result_role": role if state is not None else "baseline",
+                    "state_sha256": state["state_sha256"] if state else None,
                     "model_commit": model_commit, "prompt_tokens": len(prompt),
                     "user_prompt": prompt_info["user_prompt"],
                     "chat_prompt": prompt_info["chat_prompt"],
@@ -240,19 +272,29 @@ def main(argv: list[str] | None = None) -> int:
                     "forced_think_end": any(e["phase"] == "force_end" for e in result.events),
                     "wait_interventions": sum(e["phase"] == "wait" for e in result.events),
                     **result.as_json(), **score,
-                })
+                }
+                if role == "early_completion":
+                    early_scored = scored
+                else:
+                    scored_outputs.append(scored)
+            physical_outputs = outputs + ([early_output] if early_output is not None else [])
             actual_generated = (len(state["prefix_ids"]) + sum(
-                r.generated_tokens - len(state["prefix_ids"]) for r in outputs
-            ) if state is not None else sum(r.generated_tokens for r in outputs))
+                r.generated_tokens - len(state["prefix_ids"]) for r in physical_outputs
+            ) if state is not None else sum(r.generated_tokens for r in physical_outputs))
             actual_input = (len(prompt) + sum(
-                r.input_tokens_processed - len(prompt) for r in outputs
-            ) if state is not None else sum(r.input_tokens_processed for r in outputs))
+                r.input_tokens_processed - len(prompt) for r in physical_outputs
+            ) if state is not None else sum(r.input_tokens_processed for r in physical_outputs))
+            actual_seconds = (state["prefix_seconds"] + sum(
+                r.seconds - state["prefix_seconds"] for r in physical_outputs
+            ) if state is not None else sum(r.seconds for r in physical_outputs))
             # One durable JSONL line per problem: resume cannot duplicate a
             # partially completed collection of K rollouts.
             _append(f, {"index": index, "unique_id": item["unique_id"],
                         "continue_state": state, "results": scored_outputs,
+                        "early_completion": early_scored,
                         "actual_model_generated_tokens": actual_generated,
-                        "actual_input_tokens_processed": actual_input})
+                        "actual_input_tokens_processed": actual_input,
+                        "actual_model_seconds": actual_seconds})
             print(f"{index}: {len(outputs)} rollout(s)", flush=True)
             _write_json(output / "summary.json", _summarize(results_path))
     # Also repair a missing/stale summary after a fully written JSONL line.

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
-from typing import Protocol
+import hashlib
+import json
+from typing import Mapping, Protocol
 
 from .backend import Chunk
 
@@ -139,23 +141,80 @@ def budget_forcing(
                   input_tokens)
 
 
-def continue_rollouts(
-    backend: Backend, prompt: list[int], budget: int, prefix_tokens: int,
-    action_tokens: int, seed: int, k: int = 2,
-) -> tuple[dict, list[Result]]:
-    if not 0 < prefix_tokens < budget or not 0 < action_tokens < budget - prefix_tokens or k < 1:
-        raise ValueError("Invalid prefix/action/budget/K")
-    shared = backend.generate(prompt, prefix_tokens, seed, stop_on_think_end=True)
-    state = {"prefix_ids": shared.ids, "full_context_ids": prompt + shared.ids,
-             "prefix_tokens": len(shared.ids),
-             "prefix_seconds": shared.seconds, "prefix_reason": shared.reason}
-    if shared.reason != "length":
-        return state, []  # No unfinished thinking state to continue.
+def _state_hash(prompt_ids: list[int], prefix_ids: list[int], reason: str) -> str:
+    payload = {"prompt_ids": prompt_ids, "prefix_ids": prefix_ids,
+               "prefix_reason": reason}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def collect_reasoning_state(
+    backend: Backend, prompt: list[int], prefix_tokens: int, seed: int,
+) -> dict:
+    """Generate one JSON-serializable state for every action on this problem.
+
+    The state has no gold answer. An early </think> or EOS is recorded but is
+    not an unfinished state on which counterfactual actions can be compared.
+    """
+    if prefix_tokens < 1:
+        raise ValueError("prefix_tokens must be positive")
+    shared = backend.generate(list(prompt), prefix_tokens, seed,
+                              stop_on_think_end=True)
+    prompt_ids = list(prompt)
+    prefix_ids = list(shared.ids)
+    return {
+        "schema_version": 1,
+        "prompt_ids": prompt_ids,
+        "prefix_ids": prefix_ids,
+        "full_context_ids": prompt_ids + prefix_ids,
+        "prefix_tokens": len(prefix_ids),
+        "prefix_limit": prefix_tokens,
+        "prefix_seconds": shared.seconds,
+        "prefix_reason": shared.reason,
+        "prefix_seed": seed,
+        "prefix_input_tokens_processed": len(prompt_ids),
+        "eligible_for_counterfactual": shared.reason == "length",
+        "state_sha256": _state_hash(prompt_ids, prefix_ids, shared.reason),
+    }
+
+
+def _validate_reasoning_state(state: Mapping) -> tuple[list[int], list[int]]:
+    if state.get("schema_version") != 1:
+        raise ValueError("Unsupported reasoning-state schema")
+    prompt_ids = state["prompt_ids"]
+    prefix_ids = state["prefix_ids"]
+    if not isinstance(prompt_ids, list) or not isinstance(prefix_ids, list):
+        raise ValueError("State token IDs must be lists")
+    if (state["full_context_ids"] != prompt_ids + prefix_ids or
+            state["prefix_tokens"] != len(prefix_ids) or
+            state["prefix_input_tokens_processed"] != len(prompt_ids) or
+            state["eligible_for_counterfactual"] != (state["prefix_reason"] == "length") or
+            state["state_sha256"] != _state_hash(prompt_ids, prefix_ids,
+                                                  state["prefix_reason"])):
+        raise ValueError("Reasoning state is inconsistent or was changed")
+    return prompt_ids, prefix_ids
+
+
+def continue_from_state(
+    backend: Backend, state: Mapping, budget: int, action_tokens: int,
+    seed: int, k: int = 2,
+) -> list[Result]:
+    """Run K Continue outcomes from the exact same unfinished token prefix.
+
+    `budget` caps each counterfactual outcome, not all offline label-collection
+    rollouts together. The shared prefix is physically generated only once.
+    """
+    prompt_ids, prefix_ids = _validate_reasoning_state(state)
+    if not 0 < action_tokens < budget - len(prefix_ids) or k < 1:
+        raise ValueError("Invalid action/budget/K for reasoning state")
+    if not state["eligible_for_counterfactual"]:
+        return []
     results = []
-    state_prefix = prompt + shared.ids
+    state_prefix = prompt_ids + prefix_ids
     for rollout in range(k):
-        action = backend.generate(state_prefix, action_tokens, seed + 10000 + rollout)
-        remaining = budget - len(shared.ids) - len(action.ids)
+        action = backend.generate(list(state_prefix), action_tokens,
+                                  seed + 10000 + rollout)
+        remaining = budget - len(prefix_ids) - len(action.ids)
         finish_ids: list[int] = []
         finish_reason = "not_needed"
         finish_seconds = 0.0
@@ -167,22 +226,69 @@ def continue_rollouts(
             finish_ids = finish_chunk.ids
             finish_reason = finish_chunk.reason
             finish_seconds = finish_chunk.seconds
-        output = shared.ids + action.ids + finish_ids
+        output = prefix_ids + action.ids + finish_ids
         charged = len(output)
         assert charged <= budget
         results.append(Result(
             output, final_text(backend, output), charged, charged, 0,
-            shared.seconds + action.seconds + finish_seconds,
+            state["prefix_seconds"] + action.seconds + finish_seconds,
             "continue/" + finish_reason,
-            [{"phase": "shared_prefix", "tokens": len(shared.ids),
-              "reason": shared.reason, "generated_ids": shared.ids,
-              "input_tokens": len(prompt)},
+            [{"phase": "shared_prefix", "tokens": len(prefix_ids),
+              "reason": state["prefix_reason"], "generated_ids": prefix_ids,
+              "input_tokens": len(prompt_ids)},
              {"phase": "continue_action", "tokens": len(action.ids),
               "reason": action.reason, "generated_ids": action.ids,
               "input_tokens": len(state_prefix)},
              {"phase": "common_finish", "tokens": len(finish_ids),
               "reason": finish_reason, "generated_ids": finish_ids,
               "input_tokens": finish_input_tokens}],
-            len(prompt) + len(state_prefix) + finish_input_tokens,
+            len(prompt_ids) + len(state_prefix) + finish_input_tokens,
         ))
-    return state, results
+    # A counterfactual dataset incurs all K rollouts to collect labels. A
+    # deployed policy pays only for actions it actually executes.
+    return results
+
+
+def complete_early_state(
+    backend: Backend, state: Mapping, budget: int, seed: int,
+) -> Result:
+    """Score a prefix that ended before branching, outside the K-way labels."""
+    prompt_ids, prefix_ids = _validate_reasoning_state(state)
+    if state["eligible_for_counterfactual"]:
+        raise ValueError("An unfinished state must use continue_from_state")
+    if len(prefix_ids) > budget:
+        raise ValueError("Shared prefix exceeds the per-problem budget")
+    output = list(prefix_ids)
+    events = [{"phase": "shared_prefix", "tokens": len(prefix_ids),
+               "reason": state["prefix_reason"], "generated_ids": prefix_ids,
+               "input_tokens": len(prompt_ids)}]
+    generated = len(prefix_ids)
+    seconds = state["prefix_seconds"]
+    input_tokens = len(prompt_ids)
+    reason = "early_" + state["prefix_reason"]
+    if state["prefix_reason"] == "think_end" and generated < budget:
+        context = prompt_ids + prefix_ids
+        remaining = budget - generated
+        answer = backend.generate(context, remaining, seed + 30000)
+        output.extend(answer.ids)
+        generated += len(answer.ids)
+        seconds += answer.seconds
+        input_tokens += len(context)
+        reason += "/" + answer.reason
+        events.append({"phase": "early_answer", "tokens": len(answer.ids),
+                       "reason": answer.reason, "generated_ids": answer.ids,
+                       "input_tokens": len(context)})
+    return Result(output, final_text(backend, output), generated, generated,
+                  0, seconds, reason, events, input_tokens)
+
+
+def continue_rollouts(
+    backend: Backend, prompt: list[int], budget: int, prefix_tokens: int,
+    action_tokens: int, seed: int, k: int = 2,
+) -> tuple[dict, list[Result]]:
+    """Backward-compatible wrapper; new action code can reuse the state above."""
+    if not 0 < prefix_tokens < budget:
+        raise ValueError("Invalid prefix/budget")
+    state = collect_reasoning_state(backend, prompt, prefix_tokens, seed)
+    return state, continue_from_state(backend, state, budget, action_tokens,
+                                      seed, k)

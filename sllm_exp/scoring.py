@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 import sys
 
+EVALUATION_VERSION = "math500-v5-wrapped-labels"
+
 
 def resolve_sc_repo(path: Path | None = None) -> Path:
     if path is None:
@@ -34,6 +36,11 @@ def load_shared_scorer(path: Path):
     loaded = Path(math500.__file__).resolve()
     if not loaded.is_relative_to(path):
         raise RuntimeError(f"Imported scorer from unexpected path: {loaded}")
+    if math500.EVALUATION_VERSION != EVALUATION_VERSION:
+        raise RuntimeError(
+            f"Expected {EVALUATION_VERSION}, found {math500.EVALUATION_VERSION} in {loaded}; "
+            "update the self_consistency checkout or pass --sc-repo to its v5 version"
+        )
     return math500
 
 

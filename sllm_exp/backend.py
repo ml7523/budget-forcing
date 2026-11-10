@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
+from importlib.metadata import version
 import time
 
 
@@ -25,6 +28,8 @@ class HFBackend:
             raise RuntimeError("A CUDA GPU is required for model inference")
         self.torch = torch
         self.model_name = model_name
+        self.quantization = quantization
+        self.enable_thinking = True
         if prompt_template.count("{question}") != 1:
             raise ValueError("Prompt template must contain {question} exactly once")
         self.prompt_template = prompt_template
@@ -79,12 +84,34 @@ class HFBackend:
     def decode_clean(self, ids: list[int]) -> str:
         return self.tokenizer.decode(ids, skip_special_tokens=True)
 
-    def generate(self, prefix: list[int], limit: int, seed: int, stop_on_think_end: bool = False) -> Chunk:
+    def model_revision(self) -> str | None:
+        return getattr(self.model.config, "_commit_hash", None)
+
+    def tokenizer_fingerprint(self) -> str:
+        if not hasattr(self, "_tokenizer_fingerprint"):
+            data = {"vocab": self.tokenizer.get_vocab(),
+                    "chat_template": self.tokenizer.chat_template,
+                    "special_tokens": self.tokenizer.special_tokens_map}
+            self._tokenizer_fingerprint = hashlib.sha256(
+                json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        return self._tokenizer_fingerprint
+
+    def generation_signature(self) -> str:
+        data = {"generation_config": self.model.generation_config.to_dict(),
+                "transformers": version("transformers"), "torch": version("torch"),
+                "dtype": str(self.model.dtype)}
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+    def generate(self, prefix: list[int], limit: int, seed: int, stop_on_think_end: bool = False,
+                 *, temperature: float = 0.6, top_p: float = 0.95, top_k: int = 20) -> Chunk:
         import torch
         from transformers import StoppingCriteria, StoppingCriteriaList, set_seed
 
         if limit < 1:
             return Chunk([], "length", 0.0)
+        context_limit = getattr(self.model.config, "max_position_embeddings", None)
+        if isinstance(context_limit, int) and len(prefix) + limit > context_limit:
+            raise ValueError("Requested continuation exceeds model context length")
         think_end_id = self.think_end_id
 
         class StopThinking(StoppingCriteria):
@@ -96,9 +123,9 @@ class HFBackend:
         options = dict(
             max_new_tokens=limit,
             do_sample=True,
-            temperature=0.6,
-            top_p=0.95,
-            top_k=20,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
             pad_token_id=(self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None
                           else self.tokenizer.eos_token_id),
         )

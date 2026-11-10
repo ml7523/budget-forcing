@@ -50,12 +50,17 @@ parent checkout without pushing the BF commit first.
   now reproduces the user message from `SC_BF_ALIGNMENT_HANDOFF.md`; the
   backend uses the same chat-template and tokenization calls. The
   [`self_consistency`](https://github.com/muyun-yang/self-consistency)
-  repository supplies the **actual** `math500-v4-coordinate-spans` extractor, voter and
-  scorer. Its pinned commit and evaluator file hashes are recorded in every
+  repository supplied the **actual** `math500-v4-coordinate-spans` extractor, voter and
+  scorer for the archived pilot. Its evaluator file hashes were recorded in every
   BF run. The archived v4 CSVs were checked offline: 57/100 Single, 40/100 SC,
   0 per-question extraction/vote/correctness mismatches; the Single rows also
   have 0 mismatches through BF's scoring entry point. BF grades the complete
   clean decoded response after confirming that thinking ended, as SC does.
+- **New runs require SC's `math500-v5-wrapped-labels` scorer.** The BF scoring
+  adapter checks the version and fails if its sibling SC checkout is still v4.
+  The original pilot JSONL remains v4. Offline v5 rescoring is saved separately
+  under `results/v5_rescore/`: BF 59/100 and Single 52/100, with no new model
+  generation. The v5 change affects BF indices 92 and 108 only.
 - The historical runs used Transformers 5.20.2, which is pinned here. Their
   model revision was not pinned, and this new BF method makes additional
   generation calls, so a matching per-question seed does not imply identical
@@ -69,6 +74,99 @@ parent checkout without pushing the BF commit first.
   controller. Those require shared action and evaluator code.
 - Coupon codes and cloud credentials belong in Google Cloud Billing, never
   in this repository.
+
+## Shared truncated-state action interface
+
+The complete input state, protocol, output outcome and token-cost contract is
+documented in [`docs/SHARED_ACTION_INTERFACE.md`](docs/SHARED_ACTION_INTERFACE.md).
+
+The team supplies a JSONL file of **already generated, immutable** states.
+Each row needs `state_id`, `problem_id`, exact `prompt_ids` and `prefix_ids`,
+`total_budget`, and `spent_tokens`. Optional `question`, model/tokenizer
+provenance, generation settings, and `gold_answer` are supported. A minimal
+state looks like:
+
+```json
+{"state_id":"s001","problem_id":"math_123","prompt_ids":[1,2],"prefix_ids":[3,4],"total_budget":2048,"spent_tokens":512,"remaining_tokens":1536}
+```
+
+The two short ID lists above are only a schema illustration; real IDs must
+come from the same checkpoint, tokenizer, chat template, and thinking mode.
+`spent_tokens` includes all earlier generated, discarded, and inserted tokens,
+so it may exceed `len(prefix_ids)`. The action never regenerates that prefix.
+
+```python
+from sllm_exp.controller_actions import run_action
+
+# One Continue step in the shared outcome format; Chen's wrapper may continue.
+step = run_action(backend, state, action="continue",
+                  protocol={"action_budget": 512, "finish": False}, seed=43)
+
+# One BF step, then the common natural finisher to a terminal outcome.
+finished = run_action(backend, state, action="budget_forcing",
+                      protocol={"action_budget": 512, "max_waits": 1,
+                                "finish": True}, seed=43)
+```
+
+`continue_action()` and `budget_forcing_action()` are also available for
+single-step calls. Each outcome has `status`, `done`, `final_answer`,
+`finish_reason`, `delta_generated_tokens`, `delta_inserted_tokens`,
+`delta_charged_tokens`, `total_charged_tokens`, `traces`, and `events`.
+The BF trace records rejected `</think>` in generated cost even though it is
+absent from the retained `prefix_ids`. For a next controller step, use the last
+trace's `prefix_ids` and the outcome's `total_charged_tokens`; never charge
+only the retained prefix. No action sees the gold answer. An unfinished
+`done=false` step is **not** a wrong full-problem answer.
+
+Shared states carry `total_budget`, `spent_tokens`, and optionally
+`remaining_tokens`; the runner checks that the latter equals their difference.
+Each outcome reports `spent_tokens_before_action`,
+`remaining_tokens_before_action`, `allocated_action_budget`,
+`remaining_tokens_after_action`, and `remaining_tokens_after_rollout`. The
+action allocation is `min(requested action_budget, total_budget - spent_tokens)`.
+The common finisher, when enabled, can use only the post-action remainder. All
+generated, rejected, and inserted control tokens count toward the global cap;
+prompt tokens do not. For example, budget 2048 and historical cost 512 leave
+1536 tokens, so a requested 512-token action receives at most 512, with at most
+1024 left for later actions or the finisher.
+
+`action_budget` is the additional allowance **from the saved state**, capped
+by the global remaining budget. It is not the old pilot's absolute 1536-token
+thinking limit. `finish=True` uses one common natural continuation with the
+remaining allowance; BF can force `</think>` inside its action step. The
+controller may instead use `finish=False` and choose another action. These
+new shared-state outcomes are separate from the archived 0.6B BF/Single pilot.
+
+When the shared state JSONL arrives, run a one-state smoke test first:
+
+The **Single trajectory builder** uses 0.6/0.95/20 to create prefixes. This
+runner uses **action** sampling 0.7/0.9/20 by default, matching the SC Branch
+runner. Keep the model name, revision, tokenizer, and action sampling identical
+across action comparisons; the state provenance check rejects a different model.
+
+```bash
+python -m sllm_exp.run_shared_states \
+  --states shared/chen_states.jsonl --output results/shared_state_smoke/continue.jsonl \
+  --model-name Qwen/Qwen3-14B --action continue --action-budget 512 \
+  --rollout-seeds 43 44 --max-states 1 --step-only
+
+python -m sllm_exp.run_shared_states \
+  --states shared/chen_states.jsonl --output results/shared_state_smoke/bf.jsonl \
+  --model-name Qwen/Qwen3-14B --action budget_forcing --action-budget 512 \
+  --max-waits 1 --rollout-seeds 43 44 --max-states 1 \
+  --evaluate --labels shared/labels.jsonl
+```
+
+The second command runs the common finisher. With `--labels`, it reads gold
+answers from a separate file and never passes them to the action. For legacy
+input, `--evaluate` without `--labels` still expects `gold_answer` in each
+state row. Omit `--evaluate` when labels are not available. SC Branch accepts
+the same `states.jsonl` for action execution; its current runner requires
+inline gold for its optional `--evaluate`, so grade Branch outcomes offline
+when using separate labels. The runner records the source state SHA-256, scorer/code hashes,
+model identity, and each seed's actual new-token cost. It will not overwrite
+existing outputs. Qwen3-14B BF16 needs hardware that fits it; using 4-bit on
+the L4 changes model identity and must be coordinated with the team states.
 
 ## Set up on a CUDA GPU VM
 

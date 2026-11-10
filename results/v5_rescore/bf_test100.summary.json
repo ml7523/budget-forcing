@@ -1,0 +1,19 @@
+{
+  "source": "results/bf_test100/results.jsonl",
+  "source_sha256": "ce8d50179f4b48d8c118f823d21bc891e5442c246f0b3f775c7150b6a38869ab",
+  "evaluation_version": "math500-v5-wrapped-labels",
+  "scorer_sha256": {
+    "src/evaluation/math500.py": "8c2117899c7f380689548ebe8fbfa997e92ddf30d0c83a64ec626bc45550c6f5",
+    "src/evaluation/normalization.py": "ea05f9ff3e9afea58ca3afa2eeb14971b7bbf5a9a13d3c79af61ebd415896242"
+  },
+  "rows": 100,
+  "old_correct": 58,
+  "correct": 59,
+  "old_has_answer": 80,
+  "has_answer": 82,
+  "changed_indices": [
+    92,
+    108
+  ],
+  "note": "Scores come from saved outputs; no model generation was run."
+}

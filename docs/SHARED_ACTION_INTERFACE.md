@@ -5,6 +5,47 @@ It is separate from the archived 100-question BF/Single pilot and from the
 dataset builder. The action never receives the gold answer. New runs use the
 shared `math500-v5-wrapped-labels` scorer from `self_consistency`.
 
+## One 14B comparison setup
+
+1. Generate one Qwen3-14B BF16 Single trajectory per problem with the separate
+   `shared_state_builder`. Cut it into fixed, immutable `states.jsonl` rows.
+2. Feed the **same file and state IDs** to SC Branch and BF/Continue using the
+   same 14B checkpoint, tokenizer, runtime, action seeds, action budget and
+   action sampling. Compare their **single-step** outcomes; use `--step-only`
+   for BF/Continue.
+3. Grade terminal outcomes with the same v5 scorer. Keep gold labels out of
+   action inputs. A full-solution comparison needs the team's common finisher
+   for every method, not just the BF/Continue runner's optional finisher.
+
+The shared builder, BF runner and SC Branch runner now default to
+`Qwen/Qwen3-14B`. The builder's Single **prefix generation** follows SC's
+thinking-mode Single defaults (temperature 0.6, top-p 0.95, top-k 20). The two
+action runners use temperature 0.7, top-p 0.9, top-k 20 by default. All methods
+receive the identical saved prefix; only the action differs at comparison time.
+
+### Compatibility with self-consistency `67f81a2`
+
+| Item | Shared builder | BF/Continue | SC Branch |
+| --- | --- | --- | --- |
+| Model default | Qwen3-14B BF16 | Qwen3-14B BF16 | Qwen3-14B BF16 |
+| State core | `state_id`, `problem_id`, `prompt_ids`, `prefix_ids`, `total_budget`, `spent_tokens` | Reads those exact IDs and costs | Reads those exact IDs and costs |
+| Remaining budget | Writes `remaining_tokens` | Checks it and caps the action by it | Ignores the extra field and recomputes `total_budget - spent_tokens` |
+| Model identity | Writes revision, tokenizer fingerprint, generation signature, `quantization="none"` | Checks all present fields | Checks revision, fingerprint and signature; its backend is BF16 |
+| Action sampling | Saves prefix-generation settings | Defaults to 0.7/0.9/20 | Defaults to 0.7/0.9/20 |
+| One-step output | Not an action | `--step-only` | Runner is single-step |
+| Outcome core | Not an action | `status`, `done`, `final_answer`, `finish_reason`, `delta_*`, `total_charged_tokens`, `traces` | Same core fields |
+| Gold labels | Separate `labels.jsonl` | `--evaluate --labels ...` reads it outside the action | Can run the state without gold; current `--evaluate` expects inline `gold_answer` |
+
+The common state and outcome **core is compatible**, but the current CLI and
+extra metadata are not field-for-field identical. BF additionally reports
+before/after budget fields and BF events; SC reports branch-specific fields.
+SC's runner has no `--revision` or separate `--labels` flag at this commit.
+Its backend still verifies the model revision and software-dependent
+`generation_signature` against the saved state. Use the same installed
+Transformers and PyTorch versions for collection and actions so that check
+can pass. These remaining differences are recorded here in the BF repository;
+the builder itself remains independent of action implementations.
+
 ## Input state
 
 Pass a Python mapping to `run_action`, or one JSON object per line to

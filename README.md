@@ -79,6 +79,8 @@ parent checkout without pushing the BF commit first.
 
 The complete input state, protocol, output outcome and token-cost contract is
 documented in [`docs/SHARED_ACTION_INTERFACE.md`](docs/SHARED_ACTION_INTERFACE.md).
+That document also lists the exact compatibility and remaining CLI differences
+with SC Branch and the separate 14B `shared_state_builder`.
 
 The team supplies a JSONL file of **already generated, immutable** states.
 Each row needs `state_id`, `problem_id`, exact `prompt_ids` and `prefix_ids`,

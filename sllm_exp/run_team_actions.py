@@ -1,4 +1,4 @@
-"""Run the team-compatible Continue/BF interface on saved state JSONL rows."""
+"""Run resumable Continue transitions on saved team state JSONL rows."""
 
 from __future__ import annotations
 
@@ -16,15 +16,11 @@ def main(argv=None, *, backend_factory=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--states", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--action", choices=["continue", "budget_forcing"], required=True)
-    parser.add_argument("--finish", choices=["answer_now", "think_to_budget"],
-                        default="answer_now")
     parser.add_argument("--model-name", default="Qwen/Qwen3-14B")
     parser.add_argument("--revision", default="40c069824f4251a91eefaf281ebe4c544efd3e18")
     parser.add_argument("--quantization", choices=["none", "bnb4"], default="none")
     parser.add_argument("--delta", type=int, default=512)
     parser.add_argument("--finish-reserve", type=int, default=512)
-    parser.add_argument("--answer-max-tokens", type=int, default=1024)
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--top-k", type=int, default=20)
@@ -33,7 +29,6 @@ def main(argv=None, *, backend_factory=None) -> int:
     args = parser.parse_args(argv)
     try:
         protocol = ActionProtocol(delta=args.delta, finish_reserve=args.finish_reserve,
-                                  answer_max_tokens=args.answer_max_tokens,
                                   temperature=args.temperature, top_p=args.top_p,
                                   top_k=args.top_k)
         if args.max_states is not None and args.max_states < 1:
@@ -69,13 +64,14 @@ def main(argv=None, *, backend_factory=None) -> int:
     with args.output.open("x", encoding="utf-8") as out:
         for state in states:
             for seed in args.seeds:
-                result = run_action(backend, state, args.action, protocol, seed, args.finish)
+                result = run_action(backend, state, "continue", protocol, seed)
                 out.write(json.dumps(result, ensure_ascii=False) + "\n")
                 out.flush()
-                print(f'{state["state_id"]} {args.action} {args.finish} seed={seed} '
-                      f'charged={result["delta_charged_tokens"]}', flush=True)
+                print(f'{state["state_id"]} continue seed={seed} '
+                      f'done={result["done"]} charged={result["delta_charged_tokens"]}',
+                      flush=True)
     manifest = {"states_path": str(args.states.resolve()), "states_sha256": source_hash,
-                "state_count": len(states), "action": args.action, "finish": args.finish,
+                "state_count": len(states), "action": "continue",
                 "seeds": args.seeds, "model_name": args.model_name,
                 "model_revision": args.revision, "quantization": args.quantization,
                 "protocol": protocol.to_dict(), "protocol_hash": protocol.hash(),

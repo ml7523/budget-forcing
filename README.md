@@ -1,7 +1,8 @@
 # Budget Forcing and Continue pilots
 
-For Bowen's shared `states_dev300_b4096.jsonl` and the common action/finish
-contract, see [docs/TEAM_ACTION_INTERFACE.md](docs/TEAM_ACTION_INTERFACE.md).
+For a resumable Continue action on Bowen's shared `states_dev300_b4096.jsonl`,
+see [docs/TEAM_ACTION_INTERFACE.md](docs/TEAM_ACTION_INTERFACE.md). The BF pilot
+remains an independent baseline.
 
 This directory contains Yuetong Lin's Budget Forcing (BF) baseline and a
 same-state Continue-only K=2 pilot for the Group 10 test-time-compute project.

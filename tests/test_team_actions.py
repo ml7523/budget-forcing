@@ -1,9 +1,10 @@
-"""Contract checks for the team's terminal Continue/BF interface."""
+"""Continue must produce a full state that a later action can consume."""
 
 import copy
 import unittest
 
 from sllm_exp.backend import Chunk
+from sllm_exp.controller_actions import _state
 from sllm_exp.team_actions import ActionProtocol, run_action
 
 
@@ -15,12 +16,10 @@ class Backend:
         self.chunks = list(chunks)
         self.calls = []
 
-    def encode(self, text):
-        return {" Wait": [8], "</think>\n\n": [7, 9]}[text]
-
     def decode(self, ids):
-        return "".join({0: "<|im_end|>", 3: "more", 4: "Final answer: ",
-                        5: "42", 7: "</think>"}.get(t, "") for t in ids)
+        return "".join({0: "<|im_end|>", 2: "reason", 3: "more",
+                        4: "Final answer: ", 5: "42", 7: "</think>"}.get(t, "")
+                       for t in ids)
 
     def decode_clean(self, ids):
         return self.decode(ids).replace("<|im_end|>", "")
@@ -34,63 +33,65 @@ class Backend:
 
 def state(total=20, spent=2):
     return {"state_id": "s001", "problem_id": "math_123", "prompt_ids": [99],
-            "prefix_ids": [1, 2], "total_budget": total, "spent_tokens": spent}
+            "prefix_ids": [1, 2], "total_budget": total, "spent_tokens": spent,
+            "question": "6 times 7?"}
 
 
-class TeamActionTests(unittest.TestCase):
-    def test_continue_uses_exact_prefix_reserve_and_shared_forced_answer(self):
-        source = state(total=10, spent=4)
+class ContinueTransitionTests(unittest.TestCase):
+    def test_cutoff_returns_exact_reusable_state_and_historical_cost(self):
+        source = state(spent=4)  # two discarded tokens were already charged
         original = copy.deepcopy(source)
-        backend = Backend([Chunk([3], "length", 0), Chunk([4, 5, 0], "eos", 0)])
+        backend = Backend([Chunk([3, 7, 4], "length", 0)])
         result = run_action(backend, source, "continue",
-                            ActionProtocol(delta=5, finish_reserve=4), 43)
+                            ActionProtocol(delta=3, finish_reserve=4), 43)
         self.assertEqual(source, original)
-        self.assertEqual(backend.calls[0][0:2], ([99, 1, 2], 2))
-        self.assertTrue(backend.calls[0][3])
-        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 7, 9])
-        self.assertEqual(result["intermediate"]["spent_tokens"], 5)
-        self.assertEqual(result["delta_generated_tokens"], 4)
-        self.assertEqual(result["delta_inserted_tokens"], 2)
-        self.assertEqual(result["total_charged_tokens"], 10)
-        self.assertEqual(result["finish_reason"], "forced_answer")
-        self.assertIsNone(result["final_answer"])
-        self.assertEqual(result["final_text"], "Final answer: 42")
-
-    def test_bf_wait_and_rejected_close_are_charged_inside_action(self):
-        backend = Backend([Chunk([3, 7], "think_end", 0), Chunk([3], "length", 0),
-                           Chunk([4, 5, 0], "eos", 0)])
-        result = run_action(backend, state(), "budget_forcing",
-                            ActionProtocol(delta=6, finish_reserve=4), 43)
-        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 8])
-        self.assertEqual(backend.calls[2][0], [99, 1, 2, 3, 8, 3, 7, 9])
-        self.assertEqual(result["intermediate"]["prefix_len"], 5)
-        self.assertEqual(result["intermediate"]["spent_tokens"], 6)
-        self.assertEqual(result["delta_generated_tokens"], 6)
-        self.assertEqual(result["delta_inserted_tokens"], 3)
-        self.assertEqual(result["total_charged_tokens"], 11)
-        self.assertEqual(result["traces"][1]["rejected_ids"], [7])
-
-    def test_think_to_budget_reserves_room_and_keeps_natural_close(self):
-        backend = Backend([Chunk([3], "length", 0), Chunk([3, 7], "think_end", 0),
-                           Chunk([4, 0], "eos", 0)])
-        result = run_action(backend, state(total=12), "continue",
-                            ActionProtocol(delta=1, finish_reserve=4), 43,
-                            finish="think_to_budget")
-        self.assertEqual(backend.calls[1][1], 5)
-        self.assertEqual(backend.calls[2][0], [99, 1, 2, 3, 3, 7])
+        self.assertEqual(backend.calls[0][0], [99, 1, 2])
+        self.assertEqual(backend.calls[0][1], 3)
+        self.assertFalse(backend.calls[0][3])  # do not stop at </think>
+        self.assertFalse(result["done"])
+        self.assertIsNone(result["final_text"])
+        self.assertEqual(result["finish_reason"], "action_limit")
+        self.assertEqual(result["delta_generated_tokens"], 3)
         self.assertEqual(result["delta_inserted_tokens"], 0)
-        self.assertEqual(result["finish_reason"], "natural_answer")
-        self.assertLessEqual(result["total_charged_tokens"], 12)
+        next_state = result["next_state"]
+        self.assertEqual(next_state["prompt_ids"], [99])
+        self.assertEqual(next_state["prefix_ids"], [1, 2, 3, 7, 4])
+        self.assertEqual(next_state["spent_tokens"], 7)
+        self.assertEqual(next_state["remaining_tokens"], 13)
+        self.assertTrue(next_state["has_thinking_end"])
+        self.assertEqual(result["intermediate"]["state_id"], next_state["state_id"])
+        self.assertEqual(_state(next_state, backend)[3], 7)
 
-    def test_insufficient_room_and_gold_rejected(self):
+    def test_next_continue_resumes_from_returned_state(self):
+        backend = Backend([Chunk([3], "length", 0), Chunk([7, 4, 5, 0], "eos", 0)])
+        first = run_action(backend, state(), "continue",
+                           ActionProtocol(delta=1, finish_reserve=4), 43)
+        second = run_action(backend, first["next_state"], "continue",
+                            ActionProtocol(delta=5, finish_reserve=4), 44)
+        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3])
+        self.assertTrue(second["done"])
+        self.assertIsNone(second["next_state"])
+        self.assertEqual(second["final_text"], "Final answer: 42")
+        self.assertEqual(second["total_charged_tokens"], 7)
+
+    def test_reserve_leaves_state_for_another_action(self):
+        source = state(total=5, spent=2)
         backend = Backend([])
-        result = run_action(backend, state(total=5, spent=2), "continue",
+        result = run_action(backend, source, "continue",
                             ActionProtocol(finish_reserve=4), 43)
         self.assertEqual(result["status"], "infeasible")
+        self.assertFalse(result["done"])
+        self.assertEqual(result["next_state"]["prefix_ids"], source["prefix_ids"])
+        self.assertEqual(result["next_state"]["state_id"], source["state_id"])
         self.assertEqual(backend.calls, [])
+
+    def test_gold_and_bf_are_not_actions_here(self):
+        backend = Backend([])
         with self.assertRaisesRegex(ValueError, "gold"):
             run_action(backend, {**state(), "gold_answer": "42"}, "continue",
                        ActionProtocol(), 43)
+        with self.assertRaisesRegex(ValueError, "only the continue"):
+            run_action(backend, state(), "budget_forcing", ActionProtocol(), 43)
 
 
 if __name__ == "__main__":

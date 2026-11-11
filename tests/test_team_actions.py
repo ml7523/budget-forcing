@@ -5,7 +5,7 @@ import unittest
 
 from sllm_exp.backend import Chunk
 from sllm_exp.controller_actions import _state
-from sllm_exp.team_actions import ActionProtocol, run_action
+from sllm_exp.team_actions import ActionProtocol, run_action, run_continue_step
 
 
 class Backend:
@@ -23,6 +23,9 @@ class Backend:
 
     def decode_clean(self, ids):
         return self.decode(ids).replace("<|im_end|>", "")
+
+    def encode(self, text):
+        return {"</think>\n\n": [7, 9]}[text]
 
     def generate(self, context, limit, seed, stop_on_think_end=False, **sampling):
         self.calls.append((list(context), limit, seed, stop_on_think_end, sampling))
@@ -42,8 +45,8 @@ class ContinueTransitionTests(unittest.TestCase):
         source = state(spent=4)  # two discarded tokens were already charged
         original = copy.deepcopy(source)
         backend = Backend([Chunk([3, 7, 4], "length", 0)])
-        result = run_action(backend, source, "continue",
-                            ActionProtocol(delta=3, finish_reserve=4), 43)
+        result = run_continue_step(backend, source, "continue",
+                                   ActionProtocol(delta=3, finish_reserve=4), 43)
         self.assertEqual(source, original)
         self.assertEqual(backend.calls[0][0], [99, 1, 2])
         self.assertEqual(backend.calls[0][1], 3)
@@ -64,10 +67,10 @@ class ContinueTransitionTests(unittest.TestCase):
 
     def test_next_continue_resumes_from_returned_state(self):
         backend = Backend([Chunk([3], "length", 0), Chunk([7, 4, 5, 0], "eos", 0)])
-        first = run_action(backend, state(), "continue",
-                           ActionProtocol(delta=1, finish_reserve=4), 43)
-        second = run_action(backend, first["next_state"], "continue",
-                            ActionProtocol(delta=5, finish_reserve=4), 44)
+        first = run_continue_step(backend, state(), "continue",
+                                  ActionProtocol(delta=1, finish_reserve=4), 43)
+        second = run_continue_step(backend, first["next_state"], "continue",
+                                   ActionProtocol(delta=5, finish_reserve=4), 44)
         self.assertEqual(backend.calls[1][0], [99, 1, 2, 3])
         self.assertTrue(second["done"])
         self.assertIsNone(second["next_state"])
@@ -77,8 +80,8 @@ class ContinueTransitionTests(unittest.TestCase):
     def test_reserve_leaves_state_for_another_action(self):
         source = state(total=5, spent=2)
         backend = Backend([])
-        result = run_action(backend, source, "continue",
-                            ActionProtocol(finish_reserve=4), 43)
+        result = run_continue_step(backend, source, "continue",
+                                   ActionProtocol(finish_reserve=4), 43)
         self.assertEqual(result["status"], "infeasible")
         self.assertFalse(result["done"])
         self.assertEqual(result["next_state"]["prefix_ids"], source["prefix_ids"])
@@ -88,10 +91,42 @@ class ContinueTransitionTests(unittest.TestCase):
     def test_gold_and_bf_are_not_actions_here(self):
         backend = Backend([])
         with self.assertRaisesRegex(ValueError, "gold"):
-            run_action(backend, {**state(), "gold_answer": "42"}, "continue",
-                       ActionProtocol(), 43)
+            run_continue_step(backend, {**state(), "gold_answer": "42"}, "continue",
+                              ActionProtocol(), 43)
         with self.assertRaisesRegex(ValueError, "only the continue"):
             run_action(backend, state(), "budget_forcing", ActionProtocol(), 43)
+
+    def test_terminal_answer_now_uses_common_forced_finish(self):
+        backend = Backend([Chunk([3], "length", 0), Chunk([4, 5, 0], "eos", 0)])
+        result = run_action(backend, state(), "continue",
+                            ActionProtocol(delta=2, finish_reserve=4), 43)
+        self.assertTrue(result["done"])
+        self.assertEqual(result["format"], "chen-outcome-v1")
+        self.assertEqual(result["finish"], "answer_now")
+        self.assertTrue(backend.calls[0][3])
+        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 7, 9])
+        self.assertEqual(result["final_text"], "Final answer: 42")
+        self.assertEqual(result["finish_reason"], "forced_answer")
+        self.assertEqual(result["delta_generated_tokens"], 4)
+        self.assertEqual(result["delta_inserted_tokens"], 2)
+        self.assertEqual(result["total_charged_tokens"], 8)
+        self.assertNotIn("next_state", result)
+
+    def test_terminal_natural_close_and_think_to_budget(self):
+        backend = Backend([Chunk([3], "length", 0), Chunk([3, 7], "think_end", 0),
+                           Chunk([4, 0], "eos", 0)])
+        result = run_action(backend, state(total=12), "continue",
+                            ActionProtocol(delta=1, finish_reserve=4), 43,
+                            finish="think_to_budget")
+        self.assertEqual(backend.calls[1][1], 5)
+        self.assertEqual(backend.calls[2][0], [99, 1, 2, 3, 3, 7])
+        self.assertEqual(result["delta_inserted_tokens"], 0)
+        self.assertEqual(result["finish_reason"], "natural_answer")
+        self.assertEqual(result["intermediate"]["spent_tokens"], 3)
+        self.assertLessEqual(result["total_charged_tokens"], 12)
+
+    def test_default_protocol_hash_matches_ar(self):
+        self.assertEqual(ActionProtocol().hash(), "03db5b6f328d4554")
 
 
 if __name__ == "__main__":

@@ -1,62 +1,86 @@
-# Resumable Continue action
+# Continue on the team's saved states
 
-Budget Forcing is an independent baseline. This module implements only the
-controller's **Continue** transition. It reads Bowen's saved
-`states_dev300_b4096.jsonl` without changing it.
+Budget Forcing remains an independent baseline. This module implements only
+Continue, with **two explicit outputs** for different experiments:
+
+| Entry point | Purpose | Result |
+| --- | --- | --- |
+| `run_action(...)` | Compare terminal actions with AR | Complete outcome after `answer_now` or `think_to_budget` |
+| `run_continue_step(...)` | Let the controller choose another action | A completed answer, or `next_state` with exact tokens and updated cost |
+
+Both read the same six core state fields from Bowen's
+`states_dev300_b4096.jsonl`: `state_id`, `problem_id`, `prompt_ids`,
+`prefix_ids`, `total_budget`, and `spent_tokens`. Continue starts from exact
+`prompt_ids + prefix_ids`. Gold is not passed to either action. Historical
+`spent_tokens` is charged once, and the action allowance is
+`min(delta, total_budget - spent_tokens - finish_reserve)`.
+
+## Terminal outcome for comparison
 
 ```python
 from sllm_exp.team_actions import ActionProtocol, run_action
 
 outcome = run_action(
+    backend, state, action="continue", protocol=ActionProtocol(),
+    seed=42, finish="answer_now",  # or "think_to_budget"
+)
+```
+
+The action samples thinking until `</think>` or its allowance. The common
+finisher then either answers at once or extends thinking until the reserved
+answer budget. If thinking remains open, it inserts the protocol's
+`force_text` (`</think>\n\n` by default); it then samples up to
+`answer_max_tokens`. Every generated and inserted token is charged. The
+returned `chen-outcome-v1` fields, default protocol hash, phase seeds, and
+finish rules match AR's `run_action` at commit `a2abdbb` for Continue. Raw
+`final_answer` is null; grade `final_text` separately with the team's v5
+scorer. This call always produces a terminal outcome when feasible.
+
+## Resumable transition for a controller
+
+```python
+from sllm_exp.team_actions import ActionProtocol, run_continue_step
+
+outcome = run_continue_step(
     backend, state, action="continue", protocol=ActionProtocol(), seed=42,
 )
 if outcome["next_state"] is not None:
-    # Pass the full token-exact state to whichever action the controller picks.
-    next_input = outcome["next_state"]
+    next_input = outcome["next_state"]  # pass to the controller's next action
 ```
 
-The input uses the same six core fields as Bowen's state:
-`state_id`, `problem_id`, `prompt_ids`, `prefix_ids`, `total_budget`, and
-`spent_tokens`. Continue feeds the exact `prompt_ids + prefix_ids` to the model
-and samples up to `min(delta, total_budget - spent_tokens - finish_reserve)`
-new tokens. The reserve leaves room for a later Stop/answer action. No token
-is inserted or discarded, and historical cost is not charged twice.
-
-Continue does **not** stop at `</think>`: a model can naturally enter its
-answer channel and finish within this action. If it emits EOS, the outcome has
-`done=true`, `final_text` from the answer channel, and `next_state=null`.
-The v5 scorer can grade `final_text` separately; `final_answer` remains null
-in the raw action outcome.
-
-If the action allowance cuts generation before EOS, the outcome has
-`done=false`, `finish_reason="action_limit"`, and a complete `next_state` with
-the original prompt IDs, extended prefix IDs, updated `spent_tokens`,
-`remaining_tokens`, model identity, and a new content-based `state_id`.
-This works even if the cutoff happens partway through the answer. Another
-action can consume `next_state` directly. If the reserved amount leaves no
-room for Continue, it returns `status="infeasible"` and the unchanged state for
+This call samples up to the same action allowance **without stopping at
+`</think>`**. If the model reaches EOS, it returns `done=true`, `final_text`,
+and `next_state=null`. If the action cap cuts it off, it returns `done=false`
+and a complete `next_state`: the original prompt IDs, extended prefix IDs,
+new content-based `state_id`, updated `spent_tokens` and `remaining_tokens`,
+and model identity fields. The cutoff may be inside thinking or inside the
+answer; the exact partial tokens are retained. Bowen's AR `validate_state`
+accepts this `next_state`, although each subsequent action still applies its
+own eligibility rules. If no Continue room remains because of
+`finish_reserve`, the result is infeasible and carries the unchanged state for
 the controller to choose another action.
 
-The outcome retains the shared accounting fields: `delta_generated_tokens`,
-`delta_inserted_tokens` (always zero), `delta_charged_tokens`, and
-`total_charged_tokens`. `intermediate` gives the post-action state ID, cost,
-and context lengths; `next_state` carries the complete reusable token IDs.
-The exact generated IDs are also in `traces`. Its format is
-`continue-transition-v1`. Bowen's current AR `run_action` produces a terminal
-outcome with a common finisher and only lengths in `intermediate`; this
-resumable transition therefore needs the controller to read `next_state`.
+The step output is `continue-transition-v1`; it adds `next_state` to the
+shared cost and trace fields. `intermediate` summarizes the post-action state,
+while `next_state` contains the actual IDs needed for replay. The two entry
+points have distinct stopping behavior, so choose the one that corresponds to
+the experiment being measured.
 
-## Run on saved states
+## Command line
+
+Terminal output is the default:
 
 ```bash
 python -m sllm_exp.run_team_actions \
   --states /path/to/states_dev300_b4096.jsonl \
-  --output /path/to/continue_transitions.jsonl \
+  --output /path/to/continue_terminal.jsonl \
+  --mode terminal --finish answer_now \
   --delta 512 --finish-reserve 512 --seeds 42
 ```
 
+For reusable states, change to `--mode step` and use a different output path.
 The CLI pins the Qwen3-14B revision in Bowen's state file and records the
-source SHA-256 and protocol hash in a manifest. The older BF pilot and its
-`sllm_exp.controller_actions` runner remain separate. The local backend uses
-Transformers; Bowen's AR run used SGLang, so the token budget and state schema
-can match without guaranteeing identical sampled tokens.
+source SHA-256 and protocol hash in a manifest. It refuses to overwrite output.
+The older BF pilot and its `sllm_exp.controller_actions` runner are separate.
+The local backend uses Transformers while AR's main run used SGLang; matching
+the contract does not guarantee bitwise identical sampled tokens.

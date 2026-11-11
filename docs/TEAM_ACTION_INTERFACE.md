@@ -26,13 +26,17 @@ outcome = run_action(
 )
 ```
 
-The action samples thinking until `</think>` or its allowance. The common
-finisher then either answers at once or extends thinking until the reserved
-answer budget. If thinking remains open, it inserts the protocol's
+The action generates naturally through `</think>` until EOS or its allowance.
+If it reaches EOS, that answer is the terminal result. At the allowance, the
+common finisher either answers at once or extends still-open thinking until
+the reserved answer budget. If thinking remains open, it inserts the protocol's
 `force_text` (`</think>\n\n` by default); it then samples up to
 `answer_max_tokens`. Every generated and inserted token is charged. The
-returned `chen-outcome-v1` fields, default protocol hash, phase seeds, and
-finish rules match AR's `run_action` at commit `a2abdbb` for Continue. Raw
+returned `chen-outcome-v1` core fields, default protocol hash, phase seeds,
+and finish rules follow AR's `run_action` at commit `a2abdbb`. **The Continue
+action itself differs:** AR stops its action at `</think>`, while this Continue
+keeps naturally generating an answer. Outcomes and the run manifest mark this
+implementation as `natural-continue-v2`. Raw
 `final_answer` is null; grade `final_text` separately with the team's v5
 scorer. This call always produces a terminal outcome when feasible.
 
@@ -48,7 +52,7 @@ if outcome["next_state"] is not None:
     next_input = outcome["next_state"]  # pass to the controller's next action
 ```
 
-This call samples up to the same action allowance **without stopping at
+This call also samples up to the action allowance **without stopping at
 `</think>`**. If the model reaches EOS, it returns `done=true`, `final_text`,
 and `next_state=null`. If the action cap cuts it off, it returns `done=false`
 and a complete `next_state`: the original prompt IDs, extended prefix IDs,
@@ -63,8 +67,8 @@ the controller to choose another action.
 The step output is `continue-transition-v1`; it adds `next_state` to the
 shared cost and trace fields. `intermediate` summarizes the post-action state,
 while `next_state` contains the actual IDs needed for replay. The two entry
-points have distinct stopping behavior, so choose the one that corresponds to
-the experiment being measured.
+points differ in whether they finish automatically, so choose the one that
+corresponds to the experiment being measured.
 
 ## Command line
 

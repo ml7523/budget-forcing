@@ -16,6 +16,7 @@ from .controller_actions import _generate, _sampling, _seed, _state
 
 ACTION_FORMAT = "chen-outcome-v1"
 STEP_FORMAT = "continue-transition-v1"
+METHOD_VERSION = "natural-continue-v2"
 FINISHES = ("answer_now", "think_to_budget")
 RESTART_NOTE_HEAD = (
     "\n\nBelow is an earlier attempt at this problem. It was stopped before it finished, "
@@ -118,6 +119,7 @@ def _continue_step(backend, state: Mapping, action: str, protocol: ActionProtoco
     base = {"outcome_id": _outcome_id(state["state_id"], seed, phash),
             "state_id": state["state_id"], "problem_id": state["problem_id"],
             "action": "continue", "seed": seed, "format": STEP_FORMAT,
+            "method_version": METHOD_VERSION,
             "protocol_hash": phash, "total_budget": budget,
             "spent_tokens_before_action": spent,
             "remaining_tokens_before_action": remaining,
@@ -200,16 +202,17 @@ def run_continue_step(backend, state: Mapping, action: str,
 
 def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,
                seed: int, finish: str = "answer_now") -> dict:
-    """Return one terminal Continue outcome with AR's shared finish rules."""
+    """Return a terminal outcome after natural Continue and the shared finish."""
     if finish not in FINISHES:
         raise ValueError(f"finish must be one of {FINISHES}")
     step = _continue_step(backend, state, action, protocol, seed,
-                          stop_on_think_end=True)
+                          stop_on_think_end=False)
     prompt, prefix, budget, spent = _state(state, backend)
     phash = protocol.hash()
     base = {"outcome_id": _outcome_id(state["state_id"], seed, phash, finish),
             "state_id": state["state_id"], "problem_id": state["problem_id"],
             "action": "continue", "seed": seed, "finish": finish,
+            "method_version": METHOD_VERSION,
             "protocol_hash": phash, "format": ACTION_FORMAT}
     if step["status"] != "ok":
         reason = ("insufficient_budget" if step["finish_reason"] == "insufficient_action_room"
@@ -228,7 +231,7 @@ def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,
                "charged": True}]
     sampling = _sampling(state, protocol.to_dict())
     extended: list[int] = []
-    if (finish == "think_to_budget" and current[-1] != backend.think_end_id and
+    if (finish == "think_to_budget" and backend.think_end_id not in current and
             current[-1] not in backend.eos_ids):
         limit = budget - spent - len(action_ids) - protocol.finish_reserve
         if limit > 0:
@@ -244,6 +247,10 @@ def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,
     forced: list[int] = []
     answer_ids: list[int] = []
     answer_reason = None
+    # Natural Continue may already have written part or all of the answer.
+    # Keep that portion when reporting the terminal text.
+    prior_answer_ids = (current[current.index(backend.think_end_id) + 1:]
+                        if backend.think_end_id in current else [])
     if current[-1] not in backend.eos_ids:
         if backend.think_end_id not in current:
             forced = backend.encode(protocol.force_text)
@@ -271,7 +278,8 @@ def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,
     if total > budget:
         raise AssertionError("Continue exceeded total token budget")
     if current[-1] in backend.eos_ids and not answer_ids:
-        finish_reason = "ended_in_thinking"
+        finish_reason = ("natural_answer" if backend.think_end_id in current
+                         else "ended_in_thinking")
     elif not answer_ids:
         finish_reason = "budget_exhausted"
     elif forced:
@@ -281,7 +289,7 @@ def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,
     if answer_ids and answer_reason == "length":
         finish_reason += "_truncated"
     decode = getattr(backend, "decode_clean", backend.decode)
-    final_text = (decode(answer_ids) if answer_ids else
+    final_text = (decode(prior_answer_ids + answer_ids) if prior_answer_ids or answer_ids else
                   decode(action_ids[-1024:]) if current[-1] in backend.eos_ids else None)
     return {**base, "status": "ok", "done": True, "final_answer": None,
             "final_text": final_text, "finish_reason": finish_reason,

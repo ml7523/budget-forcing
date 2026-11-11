@@ -103,7 +103,7 @@ class ContinueTransitionTests(unittest.TestCase):
         self.assertTrue(result["done"])
         self.assertEqual(result["format"], "chen-outcome-v1")
         self.assertEqual(result["finish"], "answer_now")
-        self.assertTrue(backend.calls[0][3])
+        self.assertFalse(backend.calls[0][3])
         self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 7, 9])
         self.assertEqual(result["final_text"], "Final answer: 42")
         self.assertEqual(result["finish_reason"], "forced_answer")
@@ -111,6 +111,26 @@ class ContinueTransitionTests(unittest.TestCase):
         self.assertEqual(result["delta_inserted_tokens"], 2)
         self.assertEqual(result["total_charged_tokens"], 8)
         self.assertNotIn("next_state", result)
+
+    def test_terminal_preserves_answer_started_inside_action(self):
+        backend = Backend([Chunk([3, 7, 4], "length", 0),
+                           Chunk([5, 0], "eos", 0)])
+        result = run_action(backend, state(), "continue",
+                            ActionProtocol(delta=3, finish_reserve=4), 43)
+        self.assertFalse(backend.calls[0][3])
+        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 7, 4])
+        self.assertEqual(result["final_text"], "Final answer: 42")
+        self.assertEqual(result["delta_inserted_tokens"], 0)
+        self.assertEqual(result["finish_reason"], "natural_answer")
+
+    def test_terminal_natural_eos_needs_no_extra_finish(self):
+        backend = Backend([Chunk([3, 7, 4, 5, 0], "eos", 0)])
+        result = run_action(backend, state(), "continue",
+                            ActionProtocol(delta=6, finish_reserve=4), 43)
+        self.assertEqual(len(backend.calls), 1)
+        self.assertEqual(result["final_text"], "Final answer: 42")
+        self.assertEqual(result["finish_reason"], "natural_answer")
+        self.assertEqual(result["delta_inserted_tokens"], 0)
 
     def test_terminal_natural_close_and_think_to_budget(self):
         backend = Backend([Chunk([3], "length", 0), Chunk([3, 7], "think_end", 0),

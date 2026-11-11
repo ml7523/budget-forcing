@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .controller_actions import _state
 from .run_shared_states import load_states
-from .team_actions import ActionProtocol, run_action, run_continue_step
+from .team_actions import ActionProtocol, METHOD_VERSION, run_action, run_continue_step
 
 
 def main(argv=None, *, backend_factory=None) -> int:
@@ -82,6 +82,7 @@ def main(argv=None, *, backend_factory=None) -> int:
                       flush=True)
     manifest = {"states_path": str(args.states.resolve()), "states_sha256": source_hash,
                 "state_count": len(states), "action": "continue",
+                "method_version": METHOD_VERSION,
                 "mode": args.mode, "finish": selected_finish if args.mode == "terminal" else None,
                 "seeds": args.seeds, "model_name": args.model_name,
                 "model_revision": args.revision, "quantization": args.quantization,

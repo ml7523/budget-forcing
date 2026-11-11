@@ -1,21 +1,44 @@
 # Continue on the team's saved states
 
 Budget Forcing remains an independent baseline. This module implements only
-Continue, with **two explicit outputs** for different experiments:
+Continue. With no controller, use natural completion; with a controller, use
+one resumable step. An AR-style terminal finish is also available:
 
 | Entry point | Purpose | Result |
 | --- | --- | --- |
-| `run_action(...)` | Compare terminal actions with AR | Complete outcome after `answer_now` or `think_to_budget` |
+| `run_natural_continue(...)` | No controller: run to the model's end | EOS answer, or abstention at the total token budget |
 | `run_continue_step(...)` | Let the controller choose another action | A completed answer, or `next_state` with exact tokens and updated cost |
+| `run_action(...)` | Compare terminal finishes with AR | Complete outcome after `answer_now` or `think_to_budget` |
 
 Both read the same six core state fields from Bowen's
 `states_dev300_b4096.jsonl`: `state_id`, `problem_id`, `prompt_ids`,
 `prefix_ids`, `total_budget`, and `spent_tokens`. Continue starts from exact
-`prompt_ids + prefix_ids`. Gold is not passed to either action. Historical
-`spent_tokens` is charged once, and the action allowance is
-`min(delta, total_budget - spent_tokens - finish_reserve)`.
+`prompt_ids + prefix_ids`. Gold is not passed to any action. Historical
+`spent_tokens` is charged once. Natural completion may use all remaining
+`total_budget - spent_tokens` tokens. A controller step or AR-style terminal
+action uses at most
+`min(delta, total_budget - spent_tokens - finish_reserve)` tokens before
+returning control or entering the common finisher.
 
-## Terminal outcome for comparison
+## No controller: natural Continue
+
+```python
+from sllm_exp.team_actions import ActionProtocol, run_natural_continue
+
+outcome = run_natural_continue(
+    backend, state, action="continue", protocol=ActionProtocol(), seed=42,
+)
+```
+
+This makes one uninterrupted generation from the saved prefix. `</think>`
+may occur naturally and the model may proceed into its answer. It stops only
+at EOS or the **remaining total token budget**. EOS yields `final_text` and
+may leave budget unused. If the budget is exhausted without EOS, the run
+abstains (`final_text=null`). There is no forced close, Wait, or automatic
+answer phase. `delta` and `finish_reserve` are not used in this mode. Its
+outcome format is `natural-continue-v1`.
+
+## AR-style terminal outcome for comparison
 
 ```python
 from sllm_exp.team_actions import ActionProtocol, run_action
@@ -66,13 +89,20 @@ the controller to choose another action.
 
 The step output is `continue-transition-v1`; it adds `next_state` to the
 shared cost and trace fields. `intermediate` summarizes the post-action state,
-while `next_state` contains the actual IDs needed for replay. The two entry
-points differ in whether they finish automatically, so choose the one that
-corresponds to the experiment being measured.
+while `next_state` contains the actual IDs needed for replay.
 
 ## Command line
 
-Terminal output is the default:
+Natural completion is the default:
+
+```bash
+python -m sllm_exp.run_team_actions \
+  --states /path/to/states_dev300_b4096.jsonl \
+  --output /path/to/continue_natural.jsonl \
+  --mode natural --seeds 42
+```
+
+For an AR-style terminal finish:
 
 ```bash
 python -m sllm_exp.run_team_actions \

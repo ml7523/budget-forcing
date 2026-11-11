@@ -1,6 +1,6 @@
 # Budget Forcing and Continue pilots
 
-For terminal and resumable Continue on Bowen's shared `states_dev300_b4096.jsonl`,
+For natural completion, terminal finish, and resumable Continue on Bowen's shared `states_dev300_b4096.jsonl`,
 see [docs/TEAM_ACTION_INTERFACE.md](docs/TEAM_ACTION_INTERFACE.md). The BF pilot
 remains an independent baseline.
 

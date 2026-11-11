@@ -5,7 +5,8 @@ import unittest
 
 from sllm_exp.backend import Chunk
 from sllm_exp.controller_actions import _state
-from sllm_exp.team_actions import ActionProtocol, run_action, run_continue_step
+from sllm_exp.team_actions import (ActionProtocol, run_action,
+                                   run_continue_step, run_natural_continue)
 
 
 class Backend:
@@ -41,6 +42,29 @@ def state(total=20, spent=2):
 
 
 class ContinueTransitionTests(unittest.TestCase):
+    def test_no_controller_stops_at_natural_eos_and_leaves_unused_budget(self):
+        backend = Backend([Chunk([3, 7, 4, 5, 0], "eos", 0)])
+        result = run_natural_continue(backend, state(total=10), "continue",
+                                      ActionProtocol(delta=1, finish_reserve=4), 43)
+        self.assertEqual(backend.calls[0][1], 8)  # B-C, not delta or reserve
+        self.assertFalse(backend.calls[0][3])
+        self.assertEqual(result["final_text"], "Final answer: 42")
+        self.assertEqual(result["finish_reason"], "natural_eos")
+        self.assertEqual(result["delta_generated_tokens"], 5)
+        self.assertEqual(result["delta_inserted_tokens"], 0)
+        self.assertEqual(result["remaining_tokens_after_action"], 3)
+
+    def test_no_controller_abstains_at_total_budget_without_eos(self):
+        backend = Backend([Chunk([3, 3, 3, 3], "length", 0)])
+        result = run_natural_continue(backend, state(total=6), "continue",
+                                      ActionProtocol(delta=1, finish_reserve=4), 43)
+        self.assertEqual(backend.calls[0][1], 4)
+        self.assertTrue(result["done"])
+        self.assertIsNone(result["final_text"])
+        self.assertIsNone(result["next_state"])
+        self.assertEqual(result["finish_reason"], "budget_exhausted")
+        self.assertEqual(result["total_charged_tokens"], 6)
+
     def test_cutoff_returns_exact_reusable_state_and_historical_cost(self):
         source = state(spent=4)  # two discarded tokens were already charged
         original = copy.deepcopy(source)

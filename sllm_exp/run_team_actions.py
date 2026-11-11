@@ -1,4 +1,4 @@
-"""Run terminal or resumable Continue on saved team state JSONL rows."""
+"""Run natural, AR-finished, or resumable Continue on saved team states."""
 
 from __future__ import annotations
 
@@ -9,14 +9,16 @@ from pathlib import Path
 
 from .controller_actions import _state
 from .run_shared_states import load_states
-from .team_actions import ActionProtocol, METHOD_VERSION, run_action, run_continue_step
+from .team_actions import (ActionProtocol, METHOD_VERSION, run_action,
+                           run_continue_step, run_natural_continue)
 
 
 def main(argv=None, *, backend_factory=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--states", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--mode", choices=["terminal", "step"], default="terminal")
+    parser.add_argument("--mode", choices=["natural", "terminal", "step"],
+                        default="natural")
     parser.add_argument("--finish", choices=["answer_now", "think_to_budget"],
                         help="Terminal mode only; defaults to answer_now")
     parser.add_argument("--model-name", default="Qwen/Qwen3-14B")
@@ -31,7 +33,7 @@ def main(argv=None, *, backend_factory=None) -> int:
     parser.add_argument("--seeds", nargs="+", type=int, default=[42])
     parser.add_argument("--max-states", type=int)
     args = parser.parse_args(argv)
-    if args.mode == "step" and args.finish is not None:
+    if args.mode != "terminal" and args.finish is not None:
         parser.error("--finish applies only to --mode terminal")
     selected_finish = args.finish or "answer_now"
     try:
@@ -72,9 +74,13 @@ def main(argv=None, *, backend_factory=None) -> int:
     with args.output.open("x", encoding="utf-8") as out:
         for state in states:
             for seed in args.seeds:
-                result = (run_action(backend, state, "continue", protocol, seed, selected_finish)
-                          if args.mode == "terminal" else
-                          run_continue_step(backend, state, "continue", protocol, seed))
+                if args.mode == "natural":
+                    result = run_natural_continue(backend, state, "continue", protocol, seed)
+                elif args.mode == "terminal":
+                    result = run_action(backend, state, "continue", protocol, seed,
+                                        selected_finish)
+                else:
+                    result = run_continue_step(backend, state, "continue", protocol, seed)
                 out.write(json.dumps(result, ensure_ascii=False) + "\n")
                 out.flush()
                 print(f'{state["state_id"]} continue seed={seed} '
@@ -82,7 +88,8 @@ def main(argv=None, *, backend_factory=None) -> int:
                       flush=True)
     manifest = {"states_path": str(args.states.resolve()), "states_sha256": source_hash,
                 "state_count": len(states), "action": "continue",
-                "method_version": METHOD_VERSION,
+                "method_version": ("natural-uncontrolled-v1" if args.mode == "natural"
+                                   else METHOD_VERSION),
                 "mode": args.mode, "finish": selected_finish if args.mode == "terminal" else None,
                 "seeds": args.seeds, "model_name": args.model_name,
                 "model_revision": args.revision, "quantization": args.quantization,

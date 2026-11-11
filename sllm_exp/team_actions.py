@@ -17,6 +17,7 @@ from .controller_actions import _generate, _sampling, _seed, _state
 ACTION_FORMAT = "chen-outcome-v1"
 STEP_FORMAT = "continue-transition-v1"
 METHOD_VERSION = "natural-continue-v2"
+NATURAL_FORMAT = "natural-continue-v1"
 FINISHES = ("answer_now", "think_to_budget")
 RESTART_NOTE_HEAD = (
     "\n\nBelow is an earlier attempt at this problem. It was stopped before it finished, "
@@ -198,6 +199,65 @@ def run_continue_step(backend, state: Mapping, action: str,
     """Return a reusable ``next_state`` when Continue reaches its action cap."""
     return _continue_step(backend, state, action, protocol, seed,
                           stop_on_think_end=False)
+
+
+def run_natural_continue(backend, state: Mapping, action: str,
+                         protocol: ActionProtocol, seed: int) -> dict:
+    """Without a controller, generate naturally until EOS or the global cap.
+
+    This mode does not use ``delta`` or ``finish_reserve`` and never inserts a
+    control token. An unfinished trace at the global cap is an abstention.
+    """
+    if action != "continue":
+        raise ValueError("This module implements only the continue action")
+    if not isinstance(protocol, ActionProtocol):
+        raise TypeError("protocol must be ActionProtocol")
+    _seed(seed)
+    if any(key in state for key in ("gold", "gold_answer", "answer", "correct")):
+        raise ValueError("action state must not carry a gold answer")
+    prompt, prefix, budget, spent = _state(state, backend)
+    remaining = budget - spent
+    base = {"outcome_id": _outcome_id(state["state_id"], seed, protocol.hash(),
+                                       "natural"),
+            "state_id": state["state_id"], "problem_id": state["problem_id"],
+            "action": "continue", "seed": seed, "format": NATURAL_FORMAT,
+            "method_version": "natural-uncontrolled-v1",
+            "protocol_hash": protocol.hash(), "total_budget": budget,
+            "spent_tokens_before_action": spent,
+            "remaining_tokens_before_action": remaining,
+            "allocated_action_budget": remaining}
+    if remaining <= 0 or any(token in backend.eos_ids for token in prefix):
+        return {**base, "status": "infeasible", "done": True,
+                "final_answer": None, "final_text": None,
+                "finish_reason": ("budget_exhausted" if remaining <= 0
+                                  else "prefix_already_ended"),
+                "delta_generated_tokens": 0, "delta_inserted_tokens": 0,
+                "delta_charged_tokens": 0, "total_charged_tokens": spent,
+                "remaining_tokens_after_action": remaining,
+                "intermediate": None, "next_state": None, "traces": []}
+    chunk = _generate(backend, prompt + prefix, remaining,
+                      _derive_seed(seed, "action"),
+                      _sampling(state, protocol.to_dict()),
+                      stop_on_think_end=False)
+    prefix.extend(chunk.ids)
+    new_spent = spent + len(chunk.ids)
+    if chunk.reason == "length" and new_spent != budget:
+        raise ValueError("Backend ended a length-limited generation before its requested cap")
+    ended = chunk.reason == "eos"
+    decode = getattr(backend, "decode_clean", backend.decode)
+    answer_ids = (prefix[prefix.index(backend.think_end_id) + 1:]
+                  if backend.think_end_id in prefix else prefix)
+    return {**base, "status": "ok", "done": True, "final_answer": None,
+            "final_text": decode(answer_ids) if ended else None,
+            "finish_reason": "natural_eos" if ended else "budget_exhausted",
+            "delta_generated_tokens": len(chunk.ids), "delta_inserted_tokens": 0,
+            "delta_charged_tokens": len(chunk.ids),
+            "total_charged_tokens": new_spent,
+            "remaining_tokens_after_action": budget - new_spent,
+            "intermediate": None, "next_state": None,
+            "traces": [{"phase": "continue", "token_ids": list(chunk.ids),
+                        "reason": chunk.reason, "input_len": len(prompt) + len(prefix) - len(chunk.ids),
+                        "charged": True}]}
 
 
 def run_action(backend, state: Mapping, action: str, protocol: ActionProtocol,

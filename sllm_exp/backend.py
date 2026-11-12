@@ -103,7 +103,8 @@ class HFBackend:
         return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
     def generate(self, prefix: list[int], limit: int, seed: int, stop_on_think_end: bool = False,
-                 *, temperature: float = 0.6, top_p: float = 0.95, top_k: int = 20) -> Chunk:
+                 *, temperature: float = 0.6, top_p: float = 0.95, top_k: int = 20,
+                 suppress_tokens: tuple[int, ...] = ()) -> Chunk:
         import torch
         from transformers import StoppingCriteria, StoppingCriteriaList, set_seed
 
@@ -131,6 +132,9 @@ class HFBackend:
         )
         if stop_on_think_end:
             options["stopping_criteria"] = StoppingCriteriaList([StopThinking()])
+        if suppress_tokens:
+            configured = self.model.generation_config.suppress_tokens or []
+            options["suppress_tokens"] = sorted(set(configured).union(suppress_tokens))
         torch.cuda.synchronize(self.model.device)
         start = time.perf_counter()
         with torch.inference_mode():

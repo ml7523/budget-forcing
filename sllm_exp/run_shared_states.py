@@ -15,16 +15,15 @@ import math
 import os
 from pathlib import Path
 
-from .controller_actions import _state, run_action
+from .controller_actions import (
+    CONTINUE_FINISH_DEFAULTS, STATE_METADATA, _state, continue_protocol, run_action,
+)
 from .scoring import load_shared_scorer, resolve_sc_repo
 
 
 STATE_FIELDS = (
     "state_id", "problem_id", "prompt_ids", "prefix_ids", "total_budget", "spent_tokens",
-    "remaining_tokens",
-    "question", "enable_thinking", "has_thinking_end", "model_name", "model_revision",
-    "tokenizer_fingerprint", "generation_signature", "quantization",
-    "temperature", "top_p", "top_k",
+    "remaining_tokens", "parent_state_id", *STATE_METADATA,
 )
 
 
@@ -121,12 +120,18 @@ def main(argv=None, *, backend_factory=None) -> int:
     parser.add_argument("--action", choices=["continue", "budget_forcing", "bf"], required=True)
     parser.add_argument("--action-budget", type=int, default=512)
     parser.add_argument("--max-waits", type=int, default=1)
+    parser.add_argument("--finish-reserve", type=int, default=CONTINUE_FINISH_DEFAULTS["finish_reserve"],
+                        help="Continue tokens reserved for the closing text and answer")
+    parser.add_argument("--force-text", default=CONTINUE_FINISH_DEFAULTS["force_text"],
+                        help="Continue closing text inserted before the answer")
+    parser.add_argument("--answer-max-tokens", type=int, default=CONTINUE_FINISH_DEFAULTS["answer_max_tokens"],
+                        help="Continue answer generation cap within the remaining budget")
     parser.add_argument("--rollout-seeds", nargs="+", type=int, default=[43, 44])
     parser.add_argument("--temperature", type=float, default=0.7)
     parser.add_argument("--top-p", type=float, default=0.9)
     parser.add_argument("--top-k", type=int, default=20)
     parser.add_argument("--step-only", action="store_true",
-                        help="Return action step; omit the common natural finisher")
+                        help="Return the action step without generating the final answer")
     parser.add_argument("--max-states", type=int)
     parser.add_argument("--evaluate", action="store_true",
                         help="Grade only terminal outcomes, in a separate file")
@@ -141,6 +146,11 @@ def main(argv=None, *, backend_factory=None) -> int:
         parser.error("rollout-seeds must be distinct 32-bit nonnegative integers")
     if args.labels is not None and not args.evaluate:
         parser.error("--labels requires --evaluate")
+    is_continue = args.action == "continue"
+    if is_continue and args.evaluate and args.labels is None:
+        parser.error("Continue --evaluate requires a separate --labels file")
+    if is_continue and (args.finish_reserve < 1 or args.answer_max_tokens < 1):
+        parser.error("finish-reserve and answer-max-tokens must be positive")
     if (not math.isfinite(args.temperature) or not 0 < args.temperature or
             not math.isfinite(args.top_p) or not 0 < args.top_p <= 1 or
             args.top_k < 0):
@@ -164,8 +174,9 @@ def main(argv=None, *, backend_factory=None) -> int:
             args.labels is not None and args.labels.resolve() in {p.resolve() for p in paths.values()} or
             any(p.exists() for p in paths.values())):
         parser.error("Output paths must be distinct, new, and separate from shared states")
-    protocol = {"action_budget": args.action_budget, "max_waits": args.max_waits,
-                "finish": not args.step_only}
+    protocol = {"action_budget": args.action_budget, "finish": not args.step_only}
+    if not is_continue:
+        protocol["max_waits"] = args.max_waits
     for key in ("temperature", "top_p", "top_k"):
         if getattr(args, key) is not None:
             protocol[key] = getattr(args, key)
@@ -176,6 +187,11 @@ def main(argv=None, *, backend_factory=None) -> int:
                               quantization=args.quantization)
     for state in states:
         _state(state, backend)  # Reject mismatched provenance before creating output files.
+    if is_continue:
+        options = {key: getattr(args, key) for key in CONTINUE_FINISH_DEFAULTS}
+        settings, force_ids = continue_protocol(backend, options)
+        protocol.update(settings, force_token_ids=force_ids,
+                        finish_mode="step_only" if args.step_only else "answer_now")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
         handles = {key: stack.enter_context(path.open("x", encoding="utf-8"))
@@ -221,6 +237,8 @@ def main(argv=None, *, backend_factory=None) -> int:
                            "seed": seed, "correct": correct,
                            "grading_scope": "terminal_outcome_only",
                            "evaluation_version": scorer.EVALUATION_VERSION}
+                    if is_continue:
+                        row.update(outcome_id=outcome["outcome_id"], final_answer=outcome["final_answer"])
                     _write_jsonl(handles["graded"], row)
                     graded.append(row)
                 print(f"{state['state_id']} {args.action} rollout={rollout_id} "
@@ -242,6 +260,17 @@ def main(argv=None, *, backend_factory=None) -> int:
                                           if args.evaluate else None),
             "note": "Each seed starts from the same saved state; step-only outcomes are not full-problem accuracy.",
         }
+        if is_continue:
+            terminal = summary["terminal_outcomes"]
+            scored = summary["terminal_scored_outcomes"]
+            summary.update(
+                accuracy=summary["correct_terminal_outcomes"] / scored if scored else None,
+                answer_coverage=summary["outcomes_with_final_answer"] / terminal if terminal else None,
+                total_action_charged_tokens=sum(o["action_charged_tokens"] for o in outcomes),
+                total_finish_charged_tokens=sum(o["finish_charged_tokens"] for o in outcomes),
+                mean_delta_charged_tokens=summary["total_delta_charged_tokens"] / len(outcomes),
+                total_generation_seconds=sum(o["latency_sec"] for o in outcomes),
+            )
         json.dump(summary, handles["summary"], indent=2, ensure_ascii=False)
         handles["summary"].write("\n")
     return 0

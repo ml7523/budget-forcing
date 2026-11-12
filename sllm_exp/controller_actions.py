@@ -1,17 +1,27 @@
-"""Token-exact Continue and Budget Forcing actions for shared controller states.
-
-The single-step functions match the SC Branch action's state/outcome fields.
-``run_action`` optionally applies one common natural finisher after that step.
-No action receives a gold answer or mutates the input state.
-"""
+"""Token-exact Continue and Budget Forcing actions for shared states."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
+import json
 import math
 from pathlib import Path
 
 from .scoring import load_shared_scorer, resolve_sc_repo
+
+CONTINUE_FINISH_DEFAULTS = {
+    "finish_reserve": 512,
+    "force_text": "</think>\n\n",
+    "answer_max_tokens": 1024,
+}
+CONTINUE_FORMAT = "chen-outcome-v1"
+CONTINUE_POLICY = "fill_action_budget_suppress_think_end_and_eos"
+STATE_METADATA = (
+    "question", "enable_thinking", "has_thinking_end", "model_name", "model_revision",
+    "tokenizer_fingerprint", "generation_signature", "quantization",
+    "temperature", "top_p", "top_k",
+)
 
 
 def _seed(seed: int) -> int:
@@ -82,7 +92,10 @@ def _allocation(action_budget: int, total: int, spent: int) -> int:
 
 
 def _generate(backend, context: list[int], limit: int, seed: int,
-              sampling: dict, *, stop_on_think_end: bool = False):
+              sampling: dict, *, stop_on_think_end: bool = False,
+              suppress_tokens: tuple[int, ...] = ()):
+    if suppress_tokens:
+        sampling = {**sampling, "suppress_tokens": suppress_tokens}
     chunk = backend.generate(context, limit, seed, stop_on_think_end=stop_on_think_end,
                              **sampling)
     ids = chunk.ids
@@ -94,6 +107,30 @@ def _generate(backend, context: list[int], limit: int, seed: int,
             (chunk.reason == "eos" and ids[-1] not in backend.eos_ids)):
         raise ValueError("Backend returned an invalid generation chunk")
     return chunk
+
+
+def _digest(parts) -> str:
+    payload = json.dumps(parts, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def continue_protocol(backend, protocol: Mapping) -> tuple[dict, list[int]]:
+    settings = {key: protocol.get(key, default) for key, default in CONTINUE_FINISH_DEFAULTS.items()}
+    force_text = settings["force_text"]
+    if not isinstance(force_text, str):
+        raise ValueError("force_text must be text that closes thinking")
+    force_ids = backend.encode(force_text)
+    if not force_ids or force_ids[0] != backend.think_end_id or set(force_ids) & backend.eos_ids:
+        raise ValueError("force_text must begin with </think> and contain no EOS")
+    reserve, answer_max = settings["finish_reserve"], settings["answer_max_tokens"]
+    if type(reserve) is not int or reserve <= len(force_ids):
+        raise ValueError("finish_reserve must cover force_text and at least one answer token")
+    if type(answer_max) is not int or answer_max < 1:
+        raise ValueError("answer_max_tokens must be a positive integer")
+    settings["continue_policy"] = CONTINUE_POLICY
+    settings["suppressed_token_ids"] = sorted({backend.think_end_id} | backend.eos_ids)
+    settings["answer_seed_offset"] = 100000
+    return settings, force_ids
 
 
 def _answer(backend, prefix: list[int], question: str, scorer) -> str | None:
@@ -156,27 +193,97 @@ def _trace(backend, prefix: list[int], generated: list[int], *, phase: str,
 
 
 def continue_action(state: Mapping, backend, *, action_budget: int, seed: int,
-                    protocol: Mapping | None = None, sc_repo: Path | None = None) -> dict:
-    """Continue once from the exact saved prefix; return a single step outcome."""
+                    protocol: Mapping | None = None, sc_repo: Path | None = None,
+                    finish: bool = False) -> dict:
+    """Spend the allocated thinking tokens and optionally answer immediately."""
     _seed(seed)
     protocol = protocol or {}
     prompt, prefix, total, spent = _state(state, backend)
     sampling = _sampling(state, protocol)
     scorer = load_shared_scorer(resolve_sc_repo(sc_repo))
-    allocation = _allocation(action_budget, total, spent)
+    settings, force_ids = continue_protocol(backend, protocol)
+    allocation = max(0, _allocation(action_budget, total, spent + settings["finish_reserve"]))
     outcome = _base(state, "continue", spent, allocation, scorer)
-    if not allocation or any(token in backend.eos_ids for token in prefix):
-        outcome.update(status="infeasible", done=not allocation,
-                       finish_reason="budget_exhausted" if not allocation else "prefix_ended")
+    finish_mode = "answer_now" if finish else "step_only"
+    protocol_hash = _digest({**settings, **sampling, "action_budget": action_budget,
+                             "force_token_ids": force_ids})[:16]
+    outcome.update(
+        outcome_id=_digest([state["state_id"], "continue", seed, finish_mode, protocol_hash])[:24],
+        seed=seed, finish=finish_mode, protocol_hash=protocol_hash, format=CONTINUE_FORMAT,
+        intermediate=None, final_text=None, raw_answer_text=None,
+        answer_extracted=False, answer_generation_reason=None,
+        action_generated_tokens=0, action_charged_tokens=0,
+        finish_generated_tokens=0, finish_inserted_tokens=0, finish_charged_tokens=0,
+    )
+    suppressed = tuple(settings["suppressed_token_ids"])
+    prefix_closed = any(token in suppressed for token in prefix)
+    if not allocation or prefix_closed:
+        outcome.update(status="infeasible", done=spent == total,
+                       finish_reason="prefix_already_ended" if prefix_closed else "insufficient_budget")
         return outcome
-    chunk = _generate(backend, prompt + prefix, allocation, seed, sampling)
+    chunk = _generate(backend, prompt + prefix, allocation, seed, sampling,
+                      suppress_tokens=suppressed)
+    generated = len(chunk.ids)
+    if chunk.reason != "length" or generated != allocation or set(chunk.ids).intersection(suppressed):
+        raise ValueError("Continue backend did not fill the action budget with thinking tokens")
     prefix.extend(chunk.ids)
-    outcome["delta_generated_tokens"] = len(chunk.ids)
-    outcome["latency_sec"] = chunk.seconds
-    outcome["traces"].append(_trace(backend, prefix, chunk.ids, phase="continue_action",
-                                    reason=chunk.reason, input_tokens=len(prompt) + len(prefix) - len(chunk.ids)))
-    return _finish_step(outcome, backend, prefix, total, state.get("question", ""),
-                        scorer, ended=chunk.reason == "eos")
+    spent_after_action = spent + generated
+    remaining = total - spent_after_action
+    intermediate = {
+        **{key: state[key] for key in STATE_METADATA if key in state},
+        "state_id": _digest([prompt, prefix, total, spent_after_action]),
+        "parent_state_id": state["state_id"], "problem_id": state["problem_id"],
+        "prompt_ids": prompt, "prefix_ids": prefix, "total_budget": total,
+        "spent_tokens": spent_after_action, "remaining_tokens": remaining,
+        "has_thinking_end": False,
+    }
+    outcome.update(
+        intermediate=intermediate, finish_reason="action_step_complete",
+        action_generated_tokens=generated, action_charged_tokens=generated,
+        delta_generated_tokens=generated, delta_charged_tokens=generated,
+        total_charged_tokens=spent_after_action, remaining_tokens_after_action=remaining,
+        remaining_tokens_after_rollout=remaining, latency_sec=chunk.seconds,
+    )
+    outcome["traces"].append({"phase": "action", "token_ids": chunk.ids, "reason": chunk.reason,
+                              "input_len": len(prompt) + len(prefix) - generated, "charged": True})
+    if not finish:
+        return outcome
+    return _finish_continue(backend, outcome, settings, force_ids, sampling, scorer)
+
+
+def _finish_continue(backend, outcome: dict, settings: dict, force_ids: list[int],
+                     sampling: dict, scorer) -> dict:
+    state = outcome["intermediate"]
+    context = state["prompt_ids"] + state["prefix_ids"] + force_ids
+    inserted = len(force_ids)
+    limit = min(settings["answer_max_tokens"], state["remaining_tokens"] - inserted)
+    seed = (outcome["seed"] + settings["answer_seed_offset"]) % 2**32
+    answer = _generate(backend, context, limit, seed, sampling)
+    generated = len(answer.ids)
+    charged = inserted + generated
+    total_charged = state["spent_tokens"] + charged
+    if total_charged > state["total_budget"]:
+        raise ValueError("Continue rollout exceeded total token budget")
+    final_text = getattr(backend, "decode_clean", backend.decode)(answer.ids)
+    candidate = scorer.extract_math_answer(final_text) if final_text.strip() else None
+    final_answer = scorer.math_majority_vote([candidate], question=state.get("question", ""))
+    outcome.update(
+        done=True, finish_reason="forced_answer_truncated" if answer.reason == "length" else "forced_answer",
+        final_text=final_text, raw_answer_text=backend.decode(answer.ids),
+        final_answer=final_answer, answer_extracted=final_answer is not None,
+        answer_generation_reason=answer.reason, finish_generated_tokens=generated,
+        finish_inserted_tokens=inserted, finish_charged_tokens=charged,
+        delta_generated_tokens=outcome["action_generated_tokens"] + generated,
+        delta_inserted_tokens=inserted, delta_charged_tokens=outcome["action_charged_tokens"] + charged,
+        total_charged_tokens=total_charged, remaining_tokens_after_rollout=state["total_budget"] - total_charged,
+        latency_sec=outcome["latency_sec"] + answer.seconds,
+    )
+    outcome["traces"].extend([
+        {"phase": "forced_insert", "token_ids": force_ids, "charged": True},
+        {"phase": "answer", "token_ids": answer.ids, "reason": answer.reason,
+         "input_len": len(context), "charged": True},
+    ])
+    return outcome
 
 
 def budget_forcing_action(state: Mapping, backend, *, action_budget: int, seed: int,
@@ -279,19 +386,15 @@ def budget_forcing_action(state: Mapping, backend, *, action_budget: int, seed: 
 
 def run_action(backend, state: Mapping, *, action: str, protocol: Mapping,
                seed: int, sc_repo: Path | None = None) -> dict:
-    """Run one action and, by default, a common natural finisher to completion.
-
-    Set protocol["finish"] to False for controller single-step collection. The
-    finisher never inserts a token. A still-unfinished thinking trace can
-    exhaust the global budget and abstain; BF can force </think> within its step.
-    """
+    """Run one shared-state action, with optional action-specific finishing."""
     if not isinstance(protocol, Mapping) or "action_budget" not in protocol:
         raise ValueError("protocol needs action_budget")
     if type(protocol.get("finish", True)) is not bool:
         raise ValueError("protocol.finish must be boolean")
     if action == "continue":
-        outcome = continue_action(state, backend, action_budget=protocol["action_budget"],
-                                  seed=seed, protocol=protocol, sc_repo=sc_repo)
+        return continue_action(state, backend, action_budget=protocol["action_budget"],
+                               seed=seed, protocol=protocol, sc_repo=sc_repo,
+                               finish=protocol.get("finish", True))
     elif action in {"budget_forcing", "bf"}:
         outcome = budget_forcing_action(
             state, backend, action_budget=protocol["action_budget"], seed=seed,

@@ -14,8 +14,8 @@ shared `math500-v5-wrapped-labels` scorer from `self_consistency`.
    action sampling. Compare their **single-step** outcomes; use `--step-only`
    for BF/Continue.
 3. Grade terminal outcomes with the same v5 scorer. Keep gold labels out of
-   action inputs. A full-solution comparison needs the team's common finisher
-   for every method, not just the BF/Continue runner's optional finisher.
+   action inputs. For a full-solution Continue/Restart comparison, use
+   `answer_now` for both arms.
 
 The shared builder, BF runner and SC Branch runner now default to
 `Qwen/Qwen3-14B`. The builder's Single **prefix generation** follows SC's
@@ -113,20 +113,27 @@ outcome = run_action(
 ```
 
 Choose `action="continue"` or `action="budget_forcing"` (`"bf"` alias).
-`action_budget` is the requested **incremental** allowance, not an absolute
-position in the trajectory. The actual allocation is:
+`action_budget` is the requested incremental allowance. Continue uses:
 
 ```text
 remaining_before = total_budget - spent_tokens
-allocated_action_budget = min(action_budget, remaining_before)
+allocated_action_budget = min(action_budget, remaining_before - finish_reserve)
 ```
 
-Continue extends the exact `prompt_ids + prefix_ids`. BF may reject a generated
-`</think>`, insert ` Wait`, and insert a final `</think>`. Every generated,
-rejected and inserted token is charged. If `finish=False`, the outcome is the
-single action step for a controller. If `finish=True` (the Python and CLI
-default), a common natural finisher may use only the tokens left after the
-action. The CLI flag `--step-only` sets `finish=False`.
+Continue returns `status="infeasible"` when the allocation is below one token
+or the prefix already contains a thinking end or EOS. Otherwise it extends
+the exact `prompt_ids + prefix_ids`, suppressing `</think>` and EOS until the
+allocation is filled. The default reserve is 512 tokens and must cover the
+closing text plus at least one answer token. With `finish=True`, Continue
+appends `</think>\n\n` and generates up to the remaining budget after insertion,
+with a default answer cap of 1024. The answer generation seed is
+`(seed + 100000) % 2**32`. Set `finish=False` or `--step-only` to return the
+intermediate state without generating an answer.
+
+BF allocates `min(action_budget, remaining_before)`. It may reject a generated
+`</think>`, insert ` Wait`, and insert a final `</think>`. Its optional finisher
+naturally continues with the remaining allowance. Every generated, rejected
+and inserted token counts toward the budget.
 
 The CLI defaults for **action** sampling are temperature 0.7, top-p 0.9,
 top-k 20, matching the team's SC Branch runner. These differ from the
@@ -135,7 +142,7 @@ Single dataset builder's 0.6/0.95/20 *prefix-generation* settings.
 ## Output outcome
 
 `run_action` returns a dictionary; the CLI writes one JSON object per
-`state_id` and rollout seed. A simplified single-step outcome is:
+`state_id` and rollout seed. A simplified BF single-step outcome is:
 
 ```json
 {
@@ -161,7 +168,7 @@ Single dataset builder's 0.6/0.95/20 *prefix-generation* settings.
 }
 ```
 
-`traces` above is abbreviated: real traces include the complete retained
+`traces` above is abbreviated. BF traces include the complete retained
 `prefix_ids`, generated and inserted IDs, phase, stop reason and per-phase
 cost. BF `events` also records rejected closing tokens and inserted controls.
 `status` can be `ok` or `infeasible`; `done=false` means the controller may
@@ -179,18 +186,36 @@ total_charged_tokens = spent_tokens_before_action + delta_charged_tokens
 remaining_tokens_after_rollout = total_budget - total_charged_tokens >= 0
 ```
 
-For the next controller step, only when `status="ok"` and `done=false`, create
-a **new state ID** and carry forward the unchanged `prompt_ids` and
-`total_budget`. Set `prefix_ids` to the last trace's retained `prefix_ids`,
-`spent_tokens` to `total_charged_tokens`, and `remaining_tokens` to
-`total_budget - spent_tokens`. Do not infer historical cost from prefix length:
-the discarded BF tokens are absent from the context but were paid for.
+For a successful Continue step, `intermediate` is the full next state,
+including the new `state_id`, `parent_state_id`, original prompt, retained
+prefix, and updated spending. It represents the action boundary even when
+the rollout then answers. For BF, construct the next state from the last
+trace's retained `prefix_ids` and the outcome's `total_charged_tokens`.
+The discarded BF tokens still count toward spending.
+
+Continue outcomes use Bowen's `outcome_id`, `finish`, `final_text` and
+phase-based `traces` fields. The traces contain token IDs for `action`,
+`forced_insert`, and `answer`. The output includes the action and finish
+charges separately. `done` reports completion of the rollout,
+`answer_generation_reason` reports why answer generation stopped, and
+`answer_extracted` reports whether the v5 scorer found an answer.
+`raw_answer_text` preserves the answer decode with special tokens.
 
 ## Files from the CLI
 
 `--output path/outcomes.jsonl` creates outcomes, `path/outcomes.manifest.json`
 and `path/outcomes.summary.json`. `--evaluate --labels path/labels.jsonl`
-also creates `path/outcomes.graded.jsonl` with correctness for terminal
-outcomes only. Labels are matched by `state_id` and are never sent to an
-action. The manifest records source hashes, model identity, protocol, scorer
-version and code hashes. Source states and labels remain unchanged.
+also creates `path/outcomes.graded.jsonl`. The labels file contains
+`state_id` and `gold_answer`; labels are used only for grading. Continue
+grades join to outcomes by `outcome_id`. Accuracy is calculated over scored
+terminal outcomes, including abstentions. Answer coverage is the fraction
+of successful terminal rollouts with an extracted answer. The manifest
+records source hashes, model identity, sampling, the Continue token
+suppression policy, and the actual finish configuration.
+
+Use the Qwen3-14B command in the README with the same input state IDs and
+rollout seeds as Restart. Pair `answer_now` outcomes by
+`(state_id, seed, finish)`. For Bowen's `adaptive_restart.grade_outcomes`,
+place the Continue outcomes at `<run_dir>/outcomes.jsonl`, pass the original
+`--states`, and supply `--problems` with `uid`, `question`, and `gold` per
+problem. Each `uid` must match the corresponding state's `problem_id`.

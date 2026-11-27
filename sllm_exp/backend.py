@@ -28,6 +28,7 @@ class HFBackend:
             raise RuntimeError("A CUDA GPU is required for model inference")
         self.torch = torch
         self.model_name = model_name
+        self.requested_revision = revision
         self.quantization = quantization
         self.enable_thinking = True
         if prompt_template.count("{question}") != 1:
@@ -60,6 +61,43 @@ class HFBackend:
             self.model.generation_config.eos_token_id, list
         ) else [self.model.generation_config.eos_token_id])
 
+    @classmethod
+    def from_backend(cls, backend):
+        """Adapt an already loaded SC TransformersBackend without loading weights.
+
+        Keep the source model/tokenizer and its provenance checks. The adapter
+        adds BF's single-sequence generate/encode/decode contract; Branch can
+        continue using the original backend's continue_from_state method.
+        """
+        if isinstance(backend, cls):
+            return backend
+        for name in ("model", "tokenizer", "model_name", "enable_thinking",
+                     "model_revision", "tokenizer_fingerprint", "generation_signature"):
+            if not hasattr(backend, name):
+                raise TypeError(f"Loaded backend is missing {name}")
+        adapter = cls.__new__(cls)
+        adapter._source_backend = backend
+        adapter.model = backend.model
+        adapter.tokenizer = backend.tokenizer
+        adapter.model_name = backend.model_name
+        adapter.enable_thinking = backend.enable_thinking
+        adapter.requested_revision = getattr(backend, "requested_revision", None)
+        quantization = getattr(backend, "quantization", None)
+        if quantization is None and (
+                getattr(adapter.model, "is_quantized", False) or
+                getattr(adapter.model.config, "quantization_config", None)):
+            raise ValueError("Quantized backend must declare its quantization mode")
+        adapter.quantization = quantization or "none"
+        start, end = adapter.encode("<think>"), adapter.encode("</think>")
+        if len(start) != 1 or len(end) != 1:
+            raise ValueError("Expected single-token Qwen3 thinking delimiters")
+        adapter.think_start_id, adapter.think_end_id = start[0], end[0]
+        eos = adapter.model.generation_config.eos_token_id
+        if eos is None:
+            eos = adapter.tokenizer.eos_token_id
+        adapter.eos_ids = {eos} if isinstance(eos, int) else set(eos or [])
+        return adapter
+
     def prompt_info(self, question: str) -> dict:
         # Match the teammate's historical _problem_inputs() construction.
         user_prompt = self.prompt_template.format(question=question).strip()
@@ -85,9 +123,20 @@ class HFBackend:
         return self.tokenizer.decode(ids, skip_special_tokens=True)
 
     def model_revision(self) -> str | None:
-        return getattr(self.model.config, "_commit_hash", None)
+        if hasattr(self, "_source_backend"):
+            return self._source_backend.model_revision()
+        resolved = getattr(self.model.config, "_commit_hash", None)
+        if resolved:
+            return resolved
+        requested = getattr(self, "requested_revision", None)
+        if (isinstance(requested, str) and len(requested) == 40 and
+                all(c in "0123456789abcdefABCDEF" for c in requested)):
+            return requested
+        return None
 
     def tokenizer_fingerprint(self) -> str:
+        if hasattr(self, "_source_backend"):
+            return self._source_backend.tokenizer_fingerprint()
         if not hasattr(self, "_tokenizer_fingerprint"):
             data = {"vocab": self.tokenizer.get_vocab(),
                     "chat_template": self.tokenizer.chat_template,
@@ -97,6 +146,8 @@ class HFBackend:
         return self._tokenizer_fingerprint
 
     def generation_signature(self) -> str:
+        if hasattr(self, "_source_backend"):
+            return self._source_backend.generation_signature()
         data = {"generation_config": self.model.generation_config.to_dict(),
                 "transformers": version("transformers"), "torch": version("torch"),
                 "dtype": str(self.model.dtype)}

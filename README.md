@@ -1,5 +1,10 @@
 # Budget Forcing and Continue pilots
 
+For Chen's Branch-compatible single-step Continue/BF interface, start with
+[docs/CHEN_CONTINUE_BF_HANDOFF.md](docs/CHEN_CONTINUE_BF_HANDOFF.md). It uses
+`sllm_exp.controller_actions`, shares Branch's loaded model, and defaults to
+an action step with no automatic finisher or reserved answer budget.
+
 For natural completion, terminal finish, and resumable Continue on Bowen's shared `states_dev300_b4096.jsonl`,
 see [docs/TEAM_ACTION_INTERFACE.md](docs/TEAM_ACTION_INTERFACE.md). The BF pilot
 remains an independent baseline.
@@ -103,24 +108,27 @@ come from the same checkpoint, tokenizer, chat template, and thinking mode.
 so it may exceed `len(prefix_ids)`. The action never regenerates that prefix.
 
 ```python
-from sllm_exp.controller_actions import run_action
+from sllm_exp.controller_actions import continue_action, budget_forcing_action
 
 # One Continue step in the shared outcome format; Chen's wrapper may continue.
-step = run_action(backend, state, action="continue",
-                  protocol={"action_budget": 512, "finish": False}, seed=43)
+step = continue_action(state, backend, action_budget=512, seed=43,
+                       temperature=0.6, top_p=0.95, top_k=20)
 
 # One BF step, then the common natural finisher to a terminal outcome.
-finished = run_action(backend, state, action="budget_forcing",
-                      protocol={"action_budget": 512, "max_waits": 1,
-                                "finish": True}, seed=43)
+finished = budget_forcing_action(state, backend, action_budget=512, seed=43,
+                                 max_waits=1, temperature=0.6, top_p=0.95,
+                                 top_k=20, finish=True)
 ```
 
 Continue fills its action allocation while suppressing `</think>` and EOS.
-It reserves tokens for answering, even in step-only mode. The completed step
-returns `intermediate`, a full state that can be passed to the next action.
+Both actions allocate `min(action_budget, total_budget - spent_tokens)`;
+no tokens are reserved before the action. The completed step returns full
+Branch-style traces and `intermediate`/`next_state` when continuation is legal.
 With finishing enabled it appends `</think>\n\n` and generates the answer
-within the remaining global budget. The BF action retains its existing
-allocation and natural finisher.
+within the remaining global budget. If controls plus an answer token cannot
+fit, it leaves the action state intact instead of exceeding the cap. BF has an
+optional natural finisher. Python calls and the shared-state CLI default to
+step-only; pass `finish=True` or `--finish` explicitly to enable finishing.
 
 Run Qwen3-14B BF16 from the repository root using the same state file, model
 revision and rollout seeds as the Restart run. The example uses Bowen's
@@ -131,16 +139,17 @@ python -m sllm_exp.run_shared_states \
   --states shared/states.jsonl --labels shared/labels.jsonl --evaluate \
   --output runs/continue14b/outcomes.jsonl \
   --model-name Qwen/Qwen3-14B --revision 40c069824f4251a91eefaf281ebe4c544efd3e18 \
-  --action continue --action-budget 512 --finish-reserve 512 --answer-max-tokens 1024 \
-  --temperature 0.6 --top-p 0.95 --top-k 20 --rollout-seeds 0 1 2 3
+  --action continue --action-budget 512 \
+  --temperature 0.6 --top-p 0.95 --top-k 20 --rollout-seeds 43 44
 ```
 
-The output directory contains outcomes, graded outcomes, a manifest and a
-summary. Use `outcome_id` to join Continue outcomes to their own grades, and
-`(state_id, seed, finish)` to pair Continue with Restart's `answer_now` rows.
-Continue fills the action allocation. Bowen's Restart may stop early and uses
-its own seed derivation. The manifest records the Continue protocol and the
-runner requires new output paths for each run.
+The output directory contains outcomes, optional terminal grades, a manifest
+and a summary. Add `--finish --answer-max-tokens 1024` for the optional Continue
+answer phase. Use `outcome_id` to join Continue grades and
+`(state_id, seed, finish)` to pair action results. A step-only `done=false` row is
+not a full-solution accuracy observation. The manifest records the actual
+protocol; the runner requires new output paths for each run. The separate
+`team_actions` module remains the AR-style/natural Continue implementation.
 
 ## Set up on a CUDA GPU VM
 

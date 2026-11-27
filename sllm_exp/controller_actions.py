@@ -9,14 +9,11 @@ import math
 from pathlib import Path
 
 from .backend import HFBackend
+from .common_policy import invoke_common_policy, policy_name, require_common_policy
 from .scoring import load_shared_scorer, resolve_sc_repo
 
-CONTINUE_FINISH_DEFAULTS = {
-    "force_text": "</think>\n\n",
-    "answer_max_tokens": 1024,
-}
-CONTINUE_FORMAT = "chen-outcome-v1"
-CONTINUE_POLICY = "fill_action_budget_suppress_think_end_and_eos"
+CONTINUE_FORMAT = "chen-outcome-v2"
+CONTINUE_POLICY = "natural_continue_then_common_policy"
 STATE_METADATA = (
     "question", "enable_thinking", "has_thinking_end", "model_name", "model_revision",
     "tokenizer_fingerprint", "generation_signature", "quantization",
@@ -145,23 +142,6 @@ def _digest(parts) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def continue_protocol(backend, protocol: Mapping) -> tuple[dict, list[int]]:
-    settings = {key: protocol.get(key, default) for key, default in CONTINUE_FINISH_DEFAULTS.items()}
-    force_text = settings["force_text"]
-    if not isinstance(force_text, str):
-        raise ValueError("force_text must be text that closes thinking")
-    force_ids = backend.encode(force_text)
-    if not force_ids or force_ids[0] != backend.think_end_id or set(force_ids) & backend.eos_ids:
-        raise ValueError("force_text must begin with </think> and contain no EOS")
-    answer_max = settings["answer_max_tokens"]
-    if type(answer_max) is not int or answer_max < 1:
-        raise ValueError("answer_max_tokens must be a positive integer")
-    settings["continue_policy"] = CONTINUE_POLICY
-    settings["suppressed_token_ids"] = sorted({backend.think_end_id} | backend.eos_ids)
-    settings["answer_seed_offset"] = 100000
-    return settings, force_ids
-
-
 def _answer(backend, prefix: list[int], question: str, scorer) -> str | None:
     if backend.think_end_id not in prefix:
         return None
@@ -185,7 +165,7 @@ def _base(state: Mapping, action: str, spent: int, allocation: int, scorer,
             "remaining_tokens_after_action": state["total_budget"] - spent,
             "remaining_tokens_after_rollout": state["total_budget"] - spent,
             "requested_action_budget": requested_budget, "allocated_action_budget": allocation,
-            "seed": seed, "finish": "answer_now" if finish else "step_only",
+            "seed": seed, "finish": "common_policy" if finish else "step_only",
             "intermediate": None, "next_state": None, "traces": [], "events": [],
             "latency_sec": 0.0, "evaluation_version": scorer.EVALUATION_VERSION}
 
@@ -240,52 +220,59 @@ def _continue_trace(backend, prefix, generated, *, phase, reason, input_tokens,
 def continue_action(state: Mapping, backend, *, action_budget: int, seed: int = 43,
                     temperature=None, top_p=None, top_k=None,
                     protocol: Mapping | None = None, sc_repo: Path | None = None,
-                    finish: bool = False) -> dict:
-    """Spend the allocated thinking tokens and optionally answer immediately."""
+                    finish: bool = True, common_policy=None) -> dict:
+    """Naturally continue up to the action cap, then call Inki's common policy.
+
+    No thinking-end/EOS suppression, forced closing text or answer reserve is
+    applied. ``finish=False`` exposes only the action stage for debugging.
+    """
     _seed(seed)
     if type(finish) is not bool:
         raise ValueError("finish must be boolean")
+    source_backend = backend
     backend = _action_backend(backend)
     protocol = _options(protocol, temperature=temperature, top_p=top_p, top_k=top_k)
     prompt, prefix, total, spent = _state(state, backend)
     sampling = _action_sampling(protocol)
     scorer = load_shared_scorer(resolve_sc_repo(sc_repo))
-    suppressed = tuple(sorted({backend.think_end_id} | backend.eos_ids))
-    settings, force_ids = (continue_protocol(backend, protocol) if finish else
-                          ({"continue_policy": CONTINUE_POLICY,
-                            "suppressed_token_ids": list(suppressed)}, []))
     allocation = _allocation(action_budget, total, spent)
     outcome = _base(state, "continue", spent, allocation, scorer,
                     requested_budget=action_budget, seed=seed, finish=finish)
-    finish_mode = "answer_now" if finish else "step_only"
-    protocol_hash = _digest({**settings, **sampling, "action_budget": action_budget,
-                             "force_token_ids": force_ids})[:16]
+    finish_mode = "common_policy" if finish else "step_only"
+    common_name = policy_name(common_policy) if callable(common_policy) else None
+    protocol_hash = _digest({"continue_policy": CONTINUE_POLICY, **sampling,
+                             "action_budget": action_budget, "common_policy": common_name})[:16]
     outcome.update(
         outcome_id=_digest([state["state_id"], "continue", seed, finish_mode, protocol_hash])[:24],
         seed=seed, finish=finish_mode, protocol_hash=protocol_hash, format=CONTINUE_FORMAT,
+        common_policy_name=common_name,
         intermediate=None, final_text=None, raw_answer_text=None,
         answer_extracted=False, answer_generation_reason=None,
         action_generated_tokens=0, action_charged_tokens=0,
         finish_generated_tokens=0, finish_inserted_tokens=0, finish_charged_tokens=0,
     )
-    prefix_closed = any(token in suppressed for token in prefix)
-    if not allocation or prefix_closed:
-        outcome.update(status="infeasible", done=spent == total,
+    prefix_ended = any(token in backend.eos_ids for token in prefix)
+    if not allocation or prefix_ended:
+        answer = _answer(backend, prefix, state.get("question", ""), scorer)
+        outcome.update(status="infeasible", done=True, final_answer=answer,
+                       answer_extracted=answer is not None, abstained=answer is None,
                        finish_reason="budget_exhausted" if not allocation else "prefix_ended")
         return outcome
-    chunk = _generate(backend, prompt + prefix, allocation, seed, sampling,
-                      suppress_tokens=suppressed)
+    if finish:
+        require_common_policy(common_policy)  # Fail before any model generation.
+    chunk = _generate(backend, prompt + prefix, allocation, seed, sampling)
     generated = len(chunk.ids)
-    if chunk.reason != "length" or generated != allocation or set(chunk.ids).intersection(suppressed):
-        raise ValueError("Continue backend did not fill the action budget with thinking tokens")
+    if chunk.reason == "length" and generated != allocation:
+        raise ValueError("Backend ended a length-limited continuation before its requested cap")
     prefix.extend(chunk.ids)
     spent_after_action = spent + generated
     remaining = total - spent_after_action
     intermediate = _transition(state, backend, prompt, prefix, total, spent_after_action)
     outcome.update(
         intermediate=intermediate, next_state=intermediate if remaining else None,
-        done=remaining == 0,
-        finish_reason="action_step_complete" if remaining else "budget_exhausted",
+        done=chunk.reason == "eos" or remaining == 0,
+        finish_reason="eos" if chunk.reason == "eos" else
+                      "action_step_complete" if remaining else "budget_exhausted",
         action_generated_tokens=generated, action_charged_tokens=generated,
         delta_generated_tokens=generated, delta_charged_tokens=generated,
         total_charged_tokens=spent_after_action, remaining_tokens_after_action=remaining,
@@ -295,66 +282,69 @@ def continue_action(state: Mapping, backend, *, action_budget: int, seed: int = 
         backend, prefix, chunk.ids, phase="action", reason=chunk.reason,
         input_tokens=len(prompt) + len(prefix) - generated,
         scorer=scorer, question=state.get("question", "")))
+    if outcome["done"]:
+        answer = _answer(backend, prefix, state.get("question", ""), scorer)
+        outcome.update(final_answer=answer, answer_extracted=answer is not None,
+                       abstained=answer is None, next_state=None,
+                       final_text=_answer_text(backend, prefix),
+                       raw_answer_text=(backend.decode(prefix[prefix.index(backend.think_end_id) + 1:])
+                                        if backend.think_end_id in prefix else None))
     if not finish or outcome["done"]:
         return outcome
-    return _finish_continue(backend, outcome, settings, force_ids, sampling, scorer)
+    return _finish_with_common_policy(outcome, source_backend, common_policy, sampling)
 
 
-def _finish_continue(backend, outcome: dict, settings: dict, force_ids: list[int],
-                     sampling: dict, scorer) -> dict:
-    state = outcome["intermediate"]
-    if state["remaining_tokens"] <= len(force_ids):
-        outcome["finish_status"] = "insufficient_budget"
-        return outcome
-    context = state["prompt_ids"] + state["prefix_ids"] + force_ids
-    inserted = len(force_ids)
-    limit = min(settings["answer_max_tokens"], state["remaining_tokens"] - inserted)
-    seed = (outcome["seed"] + settings["answer_seed_offset"]) % 2**32
-    answer = _generate(backend, context, limit, seed, sampling)
-    generated = len(answer.ids)
-    charged = inserted + generated
-    total_charged = state["spent_tokens"] + charged
-    if total_charged > state["total_budget"]:
-        raise ValueError("Continue rollout exceeded total token budget")
-    final_text = getattr(backend, "decode_clean", backend.decode)(answer.ids)
-    candidate = scorer.extract_math_answer(final_text) if final_text.strip() else None
-    final_answer = scorer.math_majority_vote([candidate], question=state.get("question", ""))
+def _answer_text(backend, prefix):
+    if backend.think_end_id not in prefix:
+        return None
+    return getattr(backend, "decode_clean", backend.decode)(
+        prefix[prefix.index(backend.think_end_id) + 1:])
+
+
+def _finish_with_common_policy(outcome, source_backend, common_policy, sampling):
+    result = invoke_common_policy(common_policy, outcome["intermediate"], source_backend,
+                                   seed=outcome["seed"], sampling=sampling)
+    action_generated = outcome["delta_generated_tokens"]
+    action_inserted = outcome["delta_inserted_tokens"]
+    action_charged = outcome["delta_charged_tokens"]
     outcome.update(
-        done=True, next_state=None,
-        finish_reason="forced_answer_truncated" if answer.reason == "length" else "forced_answer",
-        final_text=final_text, raw_answer_text=backend.decode(answer.ids),
-        final_answer=final_answer, answer_extracted=final_answer is not None,
-        answer_generation_reason=answer.reason, finish_generated_tokens=generated,
-        finish_inserted_tokens=inserted, finish_charged_tokens=charged,
-        delta_generated_tokens=outcome["action_generated_tokens"] + generated,
-        delta_inserted_tokens=inserted, delta_charged_tokens=outcome["action_charged_tokens"] + charged,
-        total_charged_tokens=total_charged, remaining_tokens_after_rollout=state["total_budget"] - total_charged,
-        latency_sec=outcome["latency_sec"] + answer.seconds,
+        done=True, next_state=None, finish_reason=result["finish_reason"],
+        common_policy_name=policy_name(common_policy),
+        final_text=result.get("final_text"), raw_answer_text=result.get("raw_answer_text"),
+        answer_generation_reason=result["finish_reason"],
+        final_answer=result["final_answer"], answer_extracted=result["final_answer"] is not None,
+        abstained=result["final_answer"] is None,
+        action_generated_tokens=action_generated, action_inserted_tokens=action_inserted,
+        action_charged_tokens=action_charged,
+        finish_generated_tokens=result["delta_generated_tokens"],
+        finish_inserted_tokens=result["delta_inserted_tokens"],
+        finish_charged_tokens=result["delta_charged_tokens"],
+        delta_generated_tokens=action_generated + result["delta_generated_tokens"],
+        delta_inserted_tokens=action_inserted + result["delta_inserted_tokens"],
+        delta_charged_tokens=action_charged + result["delta_charged_tokens"],
+        total_charged_tokens=result["total_charged_tokens"],
+        remaining_tokens_after_rollout=outcome["total_budget"] - result["total_charged_tokens"],
+        latency_sec=outcome["latency_sec"] + result["latency_sec"],
     )
-    outcome["traces"].extend([
-        _continue_trace(backend, state["prefix_ids"] + force_ids, [],
-                        phase="forced_insert", reason="forced_think_end",
-                        input_tokens=len(context) - inserted, inserted=force_ids,
-                        scorer=scorer, question=state.get("question", "")),
-        _continue_trace(backend, state["prefix_ids"] + force_ids + answer.ids, answer.ids,
-                        phase="answer", reason=answer.reason, input_tokens=len(context),
-                        scorer=scorer, question=state.get("question", "")),
-    ])
+    outcome["traces"].extend(result["traces"])
+    if "policy_metadata" in result:
+        outcome["common_policy_metadata"] = result["policy_metadata"]
     return outcome
 
 
 def budget_forcing_action(state: Mapping, backend, *, action_budget: int, seed: int = 43,
-                          temperature=None, top_p=None, top_k=None, finish: bool = False,
+                          temperature=None, top_p=None, top_k=None, finish: bool = True,
                           max_waits: int = 1, protocol: Mapping | None = None,
-                          sc_repo: Path | None = None) -> dict:
+                          sc_repo: Path | None = None, common_policy=None) -> dict:
     """Spend at most one action allocation on reasoning, Wait and/or </think>.
 
     The rejected closing token is charged but excluded from the retained prefix.
-    The common finisher, when requested, generates the answer after this step.
+    The caller supplies the common prompt/policy for final-answer delivery.
     """
     _seed(seed)
     if type(finish) is not bool:
         raise ValueError("finish must be boolean")
+    source_backend = backend
     backend = _action_backend(backend)
     if type(max_waits) is not int or max_waits < 0:
         raise ValueError("max_waits must be a nonnegative integer")
@@ -366,9 +356,13 @@ def budget_forcing_action(state: Mapping, backend, *, action_budget: int, seed: 
     outcome = _base(state, "budget_forcing", spent, allocation, scorer,
                     requested_budget=action_budget, seed=seed, finish=finish)
     if not allocation or any(token in backend.eos_ids for token in prefix):
-        outcome.update(status="infeasible", done=not allocation,
+        answer = _answer(backend, prefix, state.get("question", ""), scorer)
+        outcome.update(status="infeasible", done=True, final_answer=answer,
+                       abstained=answer is None,
                        finish_reason="budget_exhausted" if not allocation else "prefix_ended")
         return outcome
+    if finish:
+        require_common_policy(common_policy)
     original = list(prefix)
     generated: list[int] = []
     inserted: list[int] = []
@@ -448,16 +442,22 @@ def budget_forcing_action(state: Mapping, backend, *, action_budget: int, seed: 
     result["intermediate"] = transition
     if not result["done"] and not any(token in backend.eos_ids for token in prefix):
         result["next_state"] = transition
-    if finish and not result["done"]:
-        return _finish_bf(state, backend, result, sampling, scorer)
+    if any(token in backend.eos_ids for token in prefix):
+        result.update(done=True, next_state=None,
+                      finish_reason="answer_found" if result["final_answer"] is not None
+                      else "eos_without_answer")
+        return result
+    if finish and reason != "missing_think_start" and result["total_charged_tokens"] < total:
+        return _finish_with_common_policy(result, source_backend, common_policy, sampling)
     return result
 
 
 def run_action(state: Mapping, backend, *, action: str, action_budget: int | None = None,
                seed: int = 43, temperature=None, top_p=None, top_k=None,
                finish: bool | None = None, max_waits: int | None = None,
-               protocol: Mapping | None = None, sc_repo: Path | None = None) -> dict:
-    """Dispatch a Branch-style state-first action; finishing is opt-in.
+               protocol: Mapping | None = None, sc_repo: Path | None = None,
+               common_policy=None) -> dict:
+    """Dispatch an action plus the injected common policy by default.
 
     The earlier backend-first/protocol call is accepted for existing callers.
     Explicit flat options override the legacy protocol mapping.
@@ -468,50 +468,18 @@ def run_action(state: Mapping, backend, *, action: str, action_budget: int | Non
     budget = action_budget if action_budget is not None else protocol.get("action_budget")
     if budget is None:
         raise ValueError("action_budget is required")
-    finishing = protocol.get("finish", False) if finish is None else finish
+    finishing = protocol.get("finish", True) if finish is None else finish
     if type(finishing) is not bool:
         raise ValueError("finish must be boolean")
     if action == "continue":
         return continue_action(state, backend, action_budget=budget,
                                seed=seed, protocol=protocol, sc_repo=sc_repo,
-                               finish=finishing)
+                               finish=finishing, common_policy=common_policy)
     elif action in {"budget_forcing", "bf"}:
         return budget_forcing_action(
             state, backend, action_budget=budget, seed=seed, finish=finishing,
             max_waits=protocol.get("max_waits", 1) if max_waits is None else max_waits,
-            protocol=protocol, sc_repo=sc_repo,
+            protocol=protocol, sc_repo=sc_repo, common_policy=common_policy,
         )
     else:
         raise ValueError(f"Unsupported action: {action}")
-
-
-def _finish_bf(state, backend, outcome, sampling, scorer):
-    prompt, _, total, _ = _state(state, backend)
-    prefix = outcome["traces"][-1]["prefix_ids"]
-    if any(token in backend.eos_ids for token in prefix):
-        outcome.update(done=True, finish_reason="eos_without_answer", next_state=None)
-        return outcome
-    remaining = total - outcome["total_charged_tokens"]
-    if remaining < 1:
-        return outcome
-    chunk = _generate(backend, prompt + prefix, remaining, (outcome["seed"] + 100000) % 2**32,
-                      sampling)
-    prefix = prefix + chunk.ids
-    outcome["delta_generated_tokens"] += len(chunk.ids)
-    outcome["delta_charged_tokens"] += len(chunk.ids)
-    outcome["total_charged_tokens"] += len(chunk.ids)
-    outcome["remaining_tokens_after_rollout"] = total - outcome["total_charged_tokens"]
-    outcome["latency_sec"] += chunk.seconds
-    outcome["traces"].append(_trace(backend, prefix, chunk.ids, phase="common_finish",
-                                    reason=chunk.reason, input_tokens=len(prompt) + len(prefix) - len(chunk.ids),
-                                    scorer=scorer, question=state.get("question", "")))
-    outcome["final_answer"] = _answer(backend, prefix, state.get("question", ""), scorer)
-    outcome["done"] = True
-    outcome["next_state"] = None
-    outcome["finish_reason"] = ("answer_found" if outcome["final_answer"] is not None else
-                                "eos_without_answer" if chunk.reason == "eos" else
-                                "budget_exhausted")
-    assert outcome["delta_charged_tokens"] == (outcome["delta_generated_tokens"] +
-                                                outcome["delta_inserted_tokens"])
-    assert outcome["total_charged_tokens"] <= total
-    return outcome

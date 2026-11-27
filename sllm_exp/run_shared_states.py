@@ -16,8 +16,9 @@ import os
 from pathlib import Path
 
 from .controller_actions import (
-    CONTINUE_FINISH_DEFAULTS, CONTINUE_POLICY, STATE_METADATA, _state, continue_protocol, run_action,
+    CONTINUE_POLICY, STATE_METADATA, _state, run_action,
 )
+from .common_policy import load_common_policy, policy_name, require_common_policy
 from .scoring import load_shared_scorer, resolve_sc_repo
 
 
@@ -109,7 +110,7 @@ def _versions() -> dict:
     return packages
 
 
-def main(argv=None, *, backend_factory=None) -> int:
+def main(argv=None, *, backend_factory=None, common_policy=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--states", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -121,20 +122,18 @@ def main(argv=None, *, backend_factory=None) -> int:
     parser.add_argument("--action-budget", type=int, default=512)
     parser.add_argument("--max-waits", type=int, default=1)
     parser.add_argument("--finish-reserve", type=int, help=argparse.SUPPRESS)
-    parser.add_argument("--force-text", default=CONTINUE_FINISH_DEFAULTS["force_text"],
-                        help="Continue closing text inserted before the answer")
-    parser.add_argument("--answer-max-tokens", type=int, default=CONTINUE_FINISH_DEFAULTS["answer_max_tokens"],
-                        help="Continue answer generation cap within the remaining budget")
+    parser.add_argument("--common-policy", metavar="MODULE:FUNCTION",
+                        help="Inki's common prompt/policy callback; required for final-answer delivery")
     parser.add_argument("--rollout-seeds", nargs="+", type=int, default=[43, 44])
     parser.add_argument("--temperature", type=float, default=0.7)
     parser.add_argument("--top-p", type=float, default=0.9)
     parser.add_argument("--top-k", type=int, default=20)
     finishing = parser.add_mutually_exclusive_group()
     finishing.add_argument("--finish", action="store_true",
-                          help="Run the optional finisher using only the remaining global budget")
+                          help="Run the action and injected common policy (default)")
     finishing.add_argument("--step-only", action="store_false", dest="finish",
-                          help="Return only the action step (default)")
-    parser.set_defaults(finish=False)
+                          help="Debug only: return the action stage without a final common-policy outcome")
+    parser.set_defaults(finish=True)
     parser.add_argument("--max-states", type=int)
     parser.add_argument("--evaluate", action="store_true",
                         help="Grade only terminal outcomes, in a separate file")
@@ -152,12 +151,17 @@ def main(argv=None, *, backend_factory=None) -> int:
     is_continue = args.action == "continue"
     if is_continue and args.evaluate and args.labels is None:
         parser.error("Continue --evaluate requires a separate --labels file")
-    if is_continue and args.finish and args.answer_max_tokens < 1:
-        parser.error("answer-max-tokens must be positive")
     if args.finish_reserve is not None:
         import warnings
         warnings.warn("--finish-reserve is ignored: action allocation is min(action-budget, remaining).",
                       UserWarning, stacklevel=2)
+    try:
+        if args.common_policy is not None:
+            common_policy = load_common_policy(args.common_policy)
+        if args.finish:
+            require_common_policy(common_policy)
+    except (ValueError, ImportError, AttributeError) as exc:
+        parser.error(str(exc))
     if (not math.isfinite(args.temperature) or not 0 < args.temperature or
             not math.isfinite(args.top_p) or not 0 < args.top_p <= 1 or
             args.top_k < 0):
@@ -196,19 +200,16 @@ def main(argv=None, *, backend_factory=None) -> int:
         _state(state, backend)  # Reject mismatched provenance before creating output files.
     if is_continue:
         protocol.update(continue_policy=CONTINUE_POLICY,
-                        suppressed_token_ids=sorted({backend.think_end_id} | backend.eos_ids),
-                        finish_mode="answer_now" if args.finish else "step_only")
-        if args.finish:
-            options = {key: getattr(args, key) for key in CONTINUE_FINISH_DEFAULTS}
-            settings, force_ids = continue_protocol(backend, options)
-            protocol.update(settings, force_token_ids=force_ids)
+                        suppressed_token_ids=[],
+                        finish_mode="common_policy" if args.finish else "step_only")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
         handles = {key: stack.enter_context(path.open("x", encoding="utf-8"))
                    for key, path in paths.items()}
         root = Path(__file__).resolve().parents[1]
         code_files = ("sllm_exp/controller_actions.py", "sllm_exp/backend.py",
-                      "sllm_exp/scoring.py", "sllm_exp/run_shared_states.py")
+                      "sllm_exp/scoring.py", "sllm_exp/run_shared_states.py",
+                      "sllm_exp/common_policy.py")
         manifest = {
             "experiment": "shared_state_continue_bf", "source_states_sha256": source_hash,
             "source_labels_sha256": (hashlib.sha256(args.labels.read_bytes()).hexdigest()
@@ -217,6 +218,7 @@ def main(argv=None, *, backend_factory=None) -> int:
             "config": {key: str(value) if isinstance(value, Path) else value
                        for key, value in vars(args).items()},
             "protocol": protocol, "evaluation_version": scorer.EVALUATION_VERSION,
+            "common_policy_name": policy_name(common_policy) if args.finish else None,
             "scorer_sha256": {name: hashlib.sha256((sc_repo / name).read_bytes()).hexdigest()
                               for name in ("src/evaluation/math500.py",
                                            "src/evaluation/normalization.py")},
@@ -234,7 +236,8 @@ def main(argv=None, *, backend_factory=None) -> int:
         for state in states:
             for rollout_id, seed in enumerate(args.rollout_seeds):
                 outcome = run_action(state, backend, action=args.action,
-                                     protocol=protocol, seed=seed, sc_repo=sc_repo)
+                                     protocol=protocol, seed=seed, sc_repo=sc_repo,
+                                     common_policy=common_policy)
                 outcome.update(rollout_id=rollout_id, seed=seed)
                 _write_jsonl(handles["outcomes"], outcome)
                 outcomes.append(outcome)

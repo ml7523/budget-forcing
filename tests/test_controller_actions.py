@@ -2,8 +2,6 @@
 
 import copy
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +13,6 @@ from sllm_exp.backend import Chunk, HFBackend
 from sllm_exp.controller_actions import (budget_forcing_action, continue_action,
                                          run_action)
 from sllm_exp.run_shared_states import load_states, main as run_shared_main
-from sllm_exp.scoring import resolve_sc_repo
 
 
 class Backend:
@@ -66,74 +63,294 @@ def make_state():
             "has_thinking_end": False, "gold_answer": "do not give to action"}
 
 
+def policy_result(spent, *, generated=1, inserted=0, answer="42", reason="eos"):
+    """Test double: no production prompt or actual generation is supplied here."""
+    charged = generated + inserted
+    return dict(done=True, final_answer=answer, finish_reason=reason,
+                delta_generated_tokens=generated, delta_inserted_tokens=inserted,
+                delta_charged_tokens=charged, total_charged_tokens=spent + charged,
+                latency_sec=0.1)
+
+
 class ControllerActionTests(unittest.TestCase):
-    def test_continue_then_answer_now_preserves_history_and_charges_each_phase(self):
-        state = {**make_state(), "spent_tokens": 4, "total_budget": 14}
+    def test_natural_action_hands_exact_state_and_original_backend_to_policy(self):
+        state = {**make_state(), "spent_tokens": 1024, "total_budget": 4096}
         original = copy.deepcopy(state)
-        backend = Backend([Chunk([3, 3], "length", 1.0),
-                           Chunk([4, 5, 0], "eos", 2.0)])
-        result = run_action(backend, state, action="continue",
-                            protocol={"action_budget": 2, "finish_reserve": 5,
-                                      "answer_max_tokens": 3, "finish": True}, seed=43)
+        backend = Backend([Chunk([3] * 512, "length", 1.0)])
+
+        def policy(after, shared_backend, **options):
+            self.assertIs(shared_backend, backend)
+            self.assertEqual(after["prompt_ids"], [99])
+            self.assertEqual(after["prefix_ids"], [1, 2] + [3] * 512)
+            self.assertEqual(after["spent_tokens"], 1536)
+            self.assertNotIn("gold_answer", after)
+            self.assertEqual(options, dict(remaining_budget=2560, seed=43,
+                                          temperature=0.7, top_p=0.9, top_k=20))
+            after["prefix_ids"].clear()  # Policy input is a private copy.
+            return policy_result(1536, generated=8, inserted=2)
+
+        result = continue_action(state, backend, action_budget=512, common_policy=policy)
         self.assertEqual(state, original)
-        self.assertEqual(backend.calls[0][:4], ([99, 1, 2], 2, 43, False))
-        self.assertEqual(backend.calls[0][4]["suppress_tokens"], (0, 7))
-        self.assertEqual(backend.calls[1][:4], ([99, 1, 2, 3, 3, 7, 9], 3, 100043, False))
-        self.assertNotIn("suppress_tokens", backend.calls[1][4])
+        self.assertEqual(backend.calls[0][1:4], (512, 43, False))
+        self.assertNotIn("suppress_tokens", backend.calls[0][4])
+        self.assertEqual(result["final_answer"], "42")
+        self.assertTrue(result["done"])
+        self.assertIsNone(result["next_state"])
+        self.assertEqual(result["intermediate"]["prefix_ids"], [1, 2] + [3] * 512)
+        self.assertEqual(result["action_charged_tokens"], 512)
+        self.assertEqual(result["finish_charged_tokens"], 10)
+        self.assertEqual(result["delta_charged_tokens"], 522)
+        self.assertEqual(result["total_charged_tokens"], 1546)
+        self.assertEqual(result["remaining_tokens_after_action"], 2560)
+        self.assertEqual(result["remaining_tokens_after_rollout"], 2550)
+        self.assertEqual(sum(t["delta_charged_tokens"] for t in result["traces"]), 522)
+
+    def test_early_eos_is_allowed_and_skips_common_policy(self):
+        backend = Backend([Chunk([7, 4, 5, 0], "eos", 0.1)])
+        policy = Mock(side_effect=AssertionError("Repeated an ended generation"))
+        result = continue_action(make_state(), backend, action_budget=8, common_policy=policy)
+        self.assertEqual(result["delta_generated_tokens"], 4)
         self.assertEqual(result["final_answer"], "42")
         self.assertEqual(result["final_text"], "Final answer: 42")
         self.assertEqual(result["raw_answer_text"], "Final answer: 42<|im_end|>")
+        self.assertEqual(result["remaining_tokens_after_action"], 4)
         self.assertTrue(result["done"])
-        self.assertTrue(result["answer_extracted"])
-        self.assertEqual(result["answer_generation_reason"], "eos")
-        self.assertEqual(result["delta_generated_tokens"], 5)
-        self.assertEqual(result["delta_inserted_tokens"], 2)
-        self.assertEqual(result["action_charged_tokens"], 2)
-        self.assertEqual(result["finish_charged_tokens"], 5)
-        self.assertEqual(result["total_charged_tokens"], 11)
-        self.assertEqual(result["remaining_tokens_after_action"], 8)
-        self.assertEqual(result["remaining_tokens_after_rollout"], 3)
-        self.assertEqual([t["phase"] for t in result["traces"]], ["action", "forced_insert", "answer"])
-        self.assertEqual(sum(len(t["token_ids"]) for t in result["traces"]), 7)
+        self.assertIsNone(result["next_state"])
+        policy.assert_not_called()
 
-    def test_continue_single_step_returns_reusable_state(self):
+    def test_thinking_end_does_not_stop_natural_action_or_prevent_policy(self):
+        backend = Backend([Chunk([7, 4, 5], "length", 0)])
+        policy = Mock(return_value=policy_result(5, generated=1, answer="43"))
+        result = continue_action(make_state(), backend, action_budget=3, common_policy=policy)
+        self.assertEqual(result["final_answer"], "43")  # Common policy owns final answer.
+        self.assertEqual(policy.call_args.args[0]["prefix_ids"], [1, 2, 7, 4, 5])
+        self.assertTrue(policy.call_args.args[0]["has_thinking_end"])
+        self.assertFalse(backend.calls[0][3])
+
+    def test_closed_thinking_prefix_can_continue_into_answer(self):
+        state = {**make_state(), "prefix_ids": [1, 7], "has_thinking_end": True}
+        result = continue_action(state, Backend([Chunk([4, 5, 0], "eos", 0)]),
+                                 action_budget=8, finish=False)
+        self.assertEqual(result["final_answer"], "42")
+
+    def test_no_policy_fails_before_generating_in_default_full_mode(self):
+        for action in (continue_action, budget_forcing_action):
+            backend = Backend([])
+            with self.subTest(action=action.__name__), self.assertRaisesRegex(ValueError, "common_policy"):
+                action(make_state(), backend, action_budget=2)
+            self.assertEqual(backend.calls, [])
+
+    def test_single_step_returns_reusable_state_without_policy(self):
         state = make_state()
-        protocol = {"action_budget": 2, "finish_reserve": 3, "finish": False}
-        backend = Backend([Chunk([3, 3], "length", 1.0), Chunk([3, 3], "length", 1.0)])
-        result = run_action(backend, state, action="continue", protocol=protocol, seed=43)
-        self.assertFalse(result["done"])
-        self.assertEqual(result["finish"], "step_only")
-        self.assertEqual(result["finish_reason"], "action_step_complete")
-        intermediate = result["intermediate"]
-        self.assertEqual(intermediate["prefix_ids"], [1, 2, 3, 3])
-        self.assertEqual(intermediate["prompt_ids"], state["prompt_ids"])
-        self.assertEqual(intermediate["parent_state_id"], state["state_id"])
-        self.assertNotEqual(intermediate["state_id"], state["state_id"])
-        self.assertEqual(intermediate["tokenizer_fingerprint"], state["tokenizer_fingerprint"])
-        self.assertEqual(intermediate["spent_tokens"], 4)
-        self.assertEqual(intermediate["remaining_tokens"], 6)
-        self.assertNotIn("gold_answer", intermediate)
-        second = run_action(backend, intermediate, action="continue", protocol=protocol, seed=44)
+        original = copy.deepcopy(state)
+        backend = Backend([Chunk([3, 3], "length", 0), Chunk([3], "length", 0)])
+        step = run_action(backend, state, action="continue",
+                          protocol={"action_budget": 2, "finish": False, "finish_reserve": 512})
+        self.assertFalse(step["done"])
+        self.assertEqual(step["finish"], "step_only")
+        next_state = step["next_state"]
+        self.assertEqual(next_state["spent_tokens"], 4)
+        self.assertEqual(next_state["remaining_tokens"], 6)
+        self.assertEqual(next_state["parent_state_id"], "s001")
+        self.assertNotIn("gold_answer", next_state)
+        second = run_action(next_state, backend, action="continue", action_budget=1,
+                            seed=44, finish=False)
+        self.assertEqual(second["total_charged_tokens"], 5)
         self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 3])
-        self.assertEqual(second["intermediate"]["spent_tokens"], 6)
+        self.assertEqual(state, original)
 
-    def test_continue_uses_full_action_allocation_and_remaining_answer_cap(self):
-        for budget, action_limit, answer_limit in ((614, 512, 98), (2000, 512, 1024)):
-            with self.subTest(budget=budget):
-                state = {**make_state(), "total_budget": budget}
-                backend = Backend([Chunk([3] * action_limit, "length", 0),
-                                   Chunk([4, 5, 0], "eos", 0)])
-                result = run_action(backend, state, action="continue",
-                                    protocol={"action_budget": 512, "finish": True}, seed=43)
-                self.assertEqual([call[1] for call in backend.calls], [action_limit, answer_limit])
-                self.assertEqual(result["total_charged_tokens"], 2 + action_limit + 2 + 3)
+    def test_rejects_short_length_chunk_but_not_early_eos(self):
+        with self.assertRaisesRegex(ValueError, "requested cap"):
+            continue_action(make_state(), Backend([Chunk([3], "length", 0)]),
+                            action_budget=2, finish=False)
 
-    def test_continue_rejects_early_termination_from_backend(self):
-        for chunk in (Chunk([7, 3], "length", 0), Chunk([3, 0], "eos", 0),
-                      Chunk([3], "length", 0)):
-            with self.subTest(chunk=chunk), self.assertRaisesRegex(ValueError, "fill the action budget"):
-                continue_action(make_state(), Backend([chunk]), action_budget=2, seed=43,
-                                protocol={"finish_reserve": 3})
+    def test_action_uses_remaining_budget_without_reserve(self):
+        backend = Backend([Chunk([3] * 4, "length", 0)])
+        state = {**make_state(), "spent_tokens": 4, "total_budget": 8, "remaining_tokens": 4}
+        policy = Mock(side_effect=AssertionError("No remaining budget"))
+        result = continue_action(state, backend, action_budget=512, common_policy=policy)
+        self.assertEqual(backend.calls[0][1], 4)
+        self.assertEqual(result["total_charged_tokens"], 8)
+        self.assertTrue(result["done"])
+        self.assertEqual(result["finish_reason"], "budget_exhausted")
+        self.assertIsNone(result["final_answer"])
+        policy.assert_not_called()
+
+    def test_one_token_remainder_is_passed_to_policy(self):
+        backend = Backend([Chunk([3, 3], "length", 0)])
+        policy = Mock(return_value=policy_result(4, generated=1, answer=None,
+                                                reason="budget_exhausted"))
+        result = continue_action({**make_state(), "total_budget": 5}, backend,
+                                 action_budget=2, common_policy=policy)
+        self.assertEqual(policy.call_args.kwargs["remaining_budget"], 1)
+        self.assertEqual(result["total_charged_tokens"], 5)
+        self.assertTrue(result["abstained"])
+        self.assertEqual(result["delta_inserted_tokens"], 0)
+
+    def test_zero_balance_and_eos_prefix_do_not_generate(self):
+        for state in ({**make_state(), "total_budget": 2},
+                      {**make_state(), "prefix_ids": [1, 0]}):
+            for action in (continue_action, budget_forcing_action):
+                with self.subTest(state=state, action=action.__name__):
+                    backend = Backend([])
+                    result = action(state, backend, action_budget=2)
+                    self.assertTrue(result["done"])
+                    self.assertEqual(result["status"], "infeasible")
+                    self.assertEqual(result["delta_charged_tokens"], 0)
+                    self.assertEqual(backend.calls, [])
+
+    def test_provenance_and_remaining_balance_are_validated_before_generation(self):
+        for key, value in (("model_name", "other"), ("quantization", "bnb4"),
+                           ("remaining_tokens", 3), ("has_thinking_end", True)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                continue_action({**make_state(), key: value}, Backend([]), action_budget=1,
+                                finish=False)
+
+    def test_flat_sampling_overrides_protocol_and_passes_to_policy(self):
+        backend = Backend([Chunk([3], "length", 0)])
+        protocol = {"temperature": 0.8, "top_p": 0.9, "top_k": 10}
+        original = dict(protocol)
+        policy = Mock(return_value=policy_result(3))
+        continue_action(make_state(), backend, action_budget=1, seed=44,
+                        temperature=0.6, top_p=0.95, top_k=20,
+                        protocol=protocol, common_policy=policy)
+        self.assertEqual(protocol, original)
+        self.assertEqual(backend.calls[0][4], {"temperature": 0.6, "top_p": 0.95, "top_k": 20})
+        self.assertEqual(policy.call_args.kwargs["seed"], 44)
+        self.assertEqual(policy.call_args.kwargs["temperature"], 0.6)
+
+    def test_bf_rejected_tokens_remain_charged_when_common_policy_takes_over(self):
+        backend = Backend([Chunk([3, 7], "think_end", 1), Chunk([3], "length", 2)])
+        policy = Mock(return_value=policy_result(7, generated=2, inserted=1))
+        result = budget_forcing_action(make_state(), backend, action_budget=6,
+                                       common_policy=policy)
+        after = policy.call_args.args[0]
+        self.assertEqual(after["prefix_ids"], [1, 2, 3, 8, 3, 7])
+        self.assertEqual(after["spent_tokens"], 7)  # Retained prefix len is only 6.
+        self.assertEqual(policy.call_args.kwargs["remaining_budget"], 3)
+        self.assertEqual(result["final_answer"], "42")
+        self.assertEqual(result["total_charged_tokens"], 10)
+        self.assertEqual(result["delta_generated_tokens"], 5)
+        self.assertEqual(result["delta_inserted_tokens"], 3)
+        self.assertEqual(result["traces"][0]["generated_ids"], [3, 7, 3])
+        self.assertEqual(sum(t["delta_charged_tokens"] for t in result["traces"]), 8)
+
+    def test_bf_step_only_keeps_natural_close_when_wait_cannot_fit(self):
+        result = budget_forcing_action(make_state(), Backend([Chunk([3, 7], "think_end", 0)]),
+                                       action_budget=4, finish=False)
+        self.assertEqual(result["delta_inserted_tokens"], 0)
+        self.assertEqual(result["traces"][0]["prefix_ids"], [1, 2, 3, 7])
+
+    def test_bf_candidate_without_eos_still_runs_common_policy(self):
+        state = {**make_state(), "prefix_ids": [1, 7], "has_thinking_end": True}
+        policy = Mock(return_value=policy_result(4, answer="43"))
+        result = budget_forcing_action(state, Backend([Chunk([4, 5], "length", 0)]),
+                                       action_budget=2, common_policy=policy)
+        self.assertEqual(result["final_answer"], "43")
+        policy.assert_called_once()
+
+    def test_bf_eos_without_answer_is_terminal_without_second_call(self):
+        state = {**make_state(), "prefix_ids": [1, 7], "has_thinking_end": True}
+        for finish in (False, True):
+            with self.subTest(finish=finish):
+                policy = Mock(side_effect=AssertionError("Ended prefix"))
+                result = budget_forcing_action(state, Backend([Chunk([3, 0], "eos", 0)]),
+                                               action_budget=3, common_policy=policy, finish=finish)
+                self.assertTrue(result["done"])
+                self.assertIsNone(result["final_answer"])
+                self.assertIsNone(result["next_state"])
+                policy.assert_not_called()
+
+    def test_cli_full_mode_requires_policy_before_model_load(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, output = root / "states.jsonl", root / "outcomes.jsonl"
+            source.write_text(json.dumps(make_state()) + "\n")
+            with self.assertRaises(SystemExit):
+                run_shared_main(self.cli_args(source, output),
+                                backend_factory=lambda *a, **kw: self.fail("Loaded model"))
+            self.assertFalse(output.exists())
+
+    @staticmethod
+    def cli_args(source, output):
+        return ["--states", str(source), "--output", str(output),
+                "--model-name", "test-model", "--action", "continue",
+                "--action-budget", "2", "--rollout-seeds", "43"]
+
+    def test_cli_step_only_is_explicit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, output = root / "states.jsonl", root / "outcomes.jsonl"
+            source.write_text(json.dumps(make_state()) + "\n")
+            backend = Backend([Chunk([3, 3], "length", 0)])
+            run_shared_main(self.cli_args(source, output) + ["--step-only"],
+                            backend_factory=lambda *a, **kw: backend)
+            result = json.loads(output.read_text())
+            self.assertFalse(result["done"])
+            self.assertEqual(result["finish"], "step_only")
+            self.assertEqual(result["delta_charged_tokens"], 2)
+
+    def test_cli_loads_policy_and_grades_only_its_final_answer(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, output, labels = (root / name for name in
+                                      ("states.jsonl", "outcomes.jsonl", "labels.jsonl"))
+            source.write_text(json.dumps(make_state()) + "\n")
+            original = source.read_bytes()
+            labels.write_text(json.dumps({"state_id": "s001", "gold_answer": "42"}) + "\n")
+            backend = Backend([Chunk([3, 3], "length", 0), Chunk([3, 3], "length", 0)])
+
+            def finish(after, model, **options):
+                return policy_result(after["spent_tokens"], answer="42" if options["seed"] == 43 else None)
+
+            with patch.dict(sys.modules, {"test_inki_policy": SimpleNamespace(finish=finish)}):
+                run_shared_main(self.cli_args(source, output) + [
+                    "--rollout-seeds", "43", "44", "--evaluate", "--labels", str(labels),
+                    "--common-policy", "test_inki_policy:finish"],
+                    backend_factory=lambda *a, **kw: backend)
+            rows = [json.loads(line) for line in output.read_text().splitlines()]
+            grades = [json.loads(line) for line in output.with_suffix(".graded.jsonl").read_text().splitlines()]
+            self.assertEqual(source.read_bytes(), original)
+            self.assertEqual([g["outcome_id"] for g in grades], [r["outcome_id"] for r in rows])
+            self.assertEqual([g["correct"] for g in grades], [1, 0])
+            self.assertEqual([r["finish"] for r in rows], ["common_policy", "common_policy"])
+            summary = json.loads(output.with_suffix(".summary.json").read_text())
+            self.assertEqual(summary["accuracy"], 0.5)
+            self.assertEqual(summary["answer_coverage"], 0.5)
+            manifest = json.loads(output.with_suffix(".manifest.json").read_text())
+            self.assertEqual(manifest["protocol"]["suppressed_token_ids"], [])
+            self.assertEqual(manifest["protocol"]["finish_mode"], "common_policy")
+            self.assertNotIn("force_token_ids", manifest["protocol"])
+            self.assertEqual(manifest["config"]["common_policy"], "test_inki_policy:finish")
+            self.assertIn("sllm_exp/common_policy.py", manifest["code_sha256"])
+
+    def test_shared_jsonl_rejects_text_only_state_before_gpu(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "states.jsonl"
+            source.write_text(json.dumps({**make_state(), "prefix_ids": "..."}) + "\n")
+            with self.assertRaisesRegex(ValueError, "invalid token state"):
+                load_states(source, model_name="test-model")
+
+    def test_identity_failure_does_not_create_result_files(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, output = root / "states.jsonl", root / "outcomes.jsonl"
+            source.write_text(json.dumps({**make_state(), "quantization": "none"}) + "\n")
+            backend = Backend([])
+            backend.quantization = "bnb4"
+            with self.assertRaisesRegex(ValueError, "quantization"):
+                run_shared_main(self.cli_args(source, output) + ["--step-only"],
+                                backend_factory=lambda *a, **kw: backend)
+            self.assertFalse(output.exists())
+            self.assertFalse(output.with_suffix(".manifest.json").exists())
+
+    def test_continue_evaluate_requires_separate_labels_before_gpu(self):
+        with TemporaryDirectory() as tmp:
+            source, output = Path(tmp) / "states.jsonl", Path(tmp) / "outcomes.jsonl"
+            source.write_text(json.dumps(make_state()) + "\n")
+            with self.assertRaises(SystemExit):
+                run_shared_main(self.cli_args(source, output) + ["--evaluate", "--step-only"],
+                                backend_factory=lambda *a, **kw: self.fail("Loaded model"))
 
     def test_hf_forwards_suppression_only_for_the_requested_generation(self):
         torch = Mock(cuda=Mock(), inference_mode=MagicMock())
@@ -158,315 +375,6 @@ class ControllerActionTests(unittest.TestCase):
         self.assertNotIn("suppress_tokens", answer_call.kwargs)
         self.assertEqual(backend.model.generation_config.suppress_tokens, [8])
 
-    def test_bf_charges_rejected_close_wait_and_forced_close(self):
-        state = make_state()
-        backend = Backend([Chunk([3, 7], "think_end", 1.0),
-                           Chunk([3], "length", 2.0),
-                           Chunk([4, 5, 0], "eos", 3.0)])
-        step = budget_forcing_action(state, Backend([
-            Chunk([3, 7], "think_end", 1.0), Chunk([3], "length", 2.0),
-        ]), action_budget=6, seed=43)
-        self.assertEqual(step["delta_generated_tokens"], 3)
-        self.assertEqual(step["delta_inserted_tokens"], 2)
-        self.assertEqual(step["delta_charged_tokens"], 5)
-        self.assertEqual(step["traces"][0]["prefix_ids"], [1, 2, 3, 8, 3, 7])
-        self.assertEqual(step["traces"][0]["generated_ids"], [3, 7, 3])
-        self.assertEqual(step["traces"][0]["inserted_ids"], [8, 7])
-        self.assertFalse(step["done"])
-        result = run_action(backend, state, action="bf",
-                            protocol={"action_budget": 6, "finish": True}, seed=43)
-        self.assertEqual(backend.calls[1][0], [99, 1, 2, 3, 8])
-        self.assertEqual(backend.calls[2][0], [99, 1, 2, 3, 8, 3, 7])
-        self.assertEqual(result["final_answer"], "42")
-        self.assertEqual(result["delta_generated_tokens"], 6)
-        self.assertEqual(result["delta_inserted_tokens"], 2)
-        self.assertEqual(result["total_charged_tokens"], 10)
-        self.assertEqual(result["remaining_tokens_before_action"], 8)
-        self.assertEqual(result["remaining_tokens_after_action"], 3)
-        self.assertEqual(result["remaining_tokens_after_rollout"], 0)
-        self.assertEqual(sum(t["delta_charged_tokens"] for t in result["traces"]), 8)
-
-    def test_bf_keeps_natural_close_when_wait_does_not_fit(self):
-        backend = Backend([Chunk([3, 7], "think_end", 0.5)])
-        result = budget_forcing_action(make_state(), backend, action_budget=4, seed=43)
-        self.assertEqual(result["delta_inserted_tokens"], 0)
-        self.assertEqual(result["traces"][0]["prefix_ids"], [1, 2, 3, 7])
-
-    def test_finished_generation_can_abstain_at_global_budget(self):
-        state = make_state()
-        backend = Backend([Chunk([3] * 5, "length", 0), Chunk([3], "length", 0)])
-        result = run_action(backend, state, action="continue",
-                            protocol={"action_budget": 5, "finish": True}, seed=43)
-        self.assertTrue(result["done"])
-        self.assertFalse(result["answer_extracted"])
-        self.assertIsNone(result["final_answer"])
-        self.assertEqual(result["final_text"], "more")
-        self.assertEqual(result["finish_reason"], "forced_answer_truncated")
-        self.assertEqual(result["total_charged_tokens"], 10)
-        self.assertEqual(result["remaining_tokens_after_rollout"], 0)
-
-    def test_continue_infeasible_with_closed_prefix_or_insufficient_budget(self):
-        backend = Backend([])
-        cases = [
-            ({**make_state(), "total_budget": 2}, "budget_exhausted"),
-            ({**make_state(), "prefix_ids": [1, 7], "has_thinking_end": True},
-             "prefix_ended"),
-        ]
-        for state, reason in cases:
-            with self.subTest(reason=reason):
-                outcome = continue_action(state, backend, action_budget=2, seed=43,
-                                          protocol={"finish_reserve": 3})
-                self.assertEqual(outcome["status"], "infeasible")
-                self.assertEqual(outcome["finish_reason"], reason)
-                self.assertIsNone(outcome["intermediate"])
-                self.assertEqual(outcome["delta_charged_tokens"], 0)
-        self.assertEqual(backend.calls, [])
-
-    def test_invalid_identity_and_eos_prefix_never_generate(self):
-        state = make_state()
-        state["model_name"] = "other-model"
-        backend = Backend([])
-        with self.assertRaisesRegex(ValueError, "model_name"):
-            continue_action(state, backend, action_budget=2, seed=43)
-        state["model_name"] = "test-model"
-        state["prefix_ids"] = [1, 0]
-        result = continue_action(state, backend, action_budget=2, seed=43)
-        self.assertEqual(result["status"], "infeasible")
-        self.assertEqual(result["delta_charged_tokens"], 0)
-        self.assertEqual(backend.calls, [])
-
-    def test_shared_jsonl_runner_requires_separate_labels(self):
-        with TemporaryDirectory() as tmp:
-            source = Path(tmp) / "states.jsonl"
-            output = Path(tmp) / "outcomes.jsonl"
-            source.write_text(json.dumps({**make_state(), "gold_answer": "42"}) + "\n")
-            args = ["--states", str(source), "--output", str(output),
-                    "--model-name", "test-model", "--action", "continue", "--evaluate"]
-            with self.assertRaises(SystemExit):
-                run_shared_main(args, backend_factory=lambda *a, **kw: self.fail("Loaded model"))
-            self.assertFalse(output.exists())
-
-    def test_shared_jsonl_rejects_text_only_state_before_gpu(self):
-        with TemporaryDirectory() as tmp:
-            source = Path(tmp) / "states.jsonl"
-            source.write_text(json.dumps({"state_id": "s", "problem_id": "p",
-                                          "prompt_ids": [1], "prefix_ids": "...",
-                                          "total_budget": 10, "spent_tokens": 3}) + "\n")
-            with self.assertRaisesRegex(ValueError, "invalid token state"):
-                load_states(source, model_name="test-model")
-
-    def test_continue_cli_writes_pairable_outcomes_and_grades(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source, labels, output = (root / name for name in
-                                      ("states.jsonl", "labels.jsonl", "outcomes.jsonl"))
-            state = {**make_state(), "total_budget": 14, "quantization": "none",
-                     "temperature": 0.6, "top_p": 0.95, "top_k": 20}
-            state.pop("gold_answer")
-            source.write_text(json.dumps(state) + "\n")
-            original = source.read_bytes()
-            labels.write_text(json.dumps({"state_id": "s001", "gold_answer": "42"}) + "\n")
-            backend = Backend([Chunk([3] * 4, "length", 0), Chunk([4, 5, 0], "eos", 0),
-                               Chunk([3] * 4, "length", 0), Chunk([3, 0], "eos", 0)])
-            args = ["--states", str(source), "--labels", str(labels),
-                    "--output", str(output), "--model-name", "test-model",
-                    "--action", "continue", "--action-budget", "4",
-                    "--finish", "--rollout-seeds", "43", "44", "--evaluate"]
-            self.assertEqual(run_shared_main(args, backend_factory=lambda *a, **kw: backend), 0)
-            self.assertEqual(source.read_bytes(), original)
-            self.assertEqual(backend.calls[0][4],
-                             {"temperature": 0.7, "top_p": 0.9, "top_k": 20,
-                              "suppress_tokens": (0, 7)})
-            rows = [json.loads(line) for line in output.read_text().splitlines()]
-            grades = [json.loads(line) for line in output.with_suffix(".graded.jsonl").read_text().splitlines()]
-            self.assertEqual([g["outcome_id"] for g in grades], [r["outcome_id"] for r in rows])
-            self.assertEqual([g["correct"] for g in grades], [1, 0])
-            self.assertEqual([(r["state_id"], r["seed"], r["finish"]) for r in rows],
-                             [("s001", 43, "answer_now"), ("s001", 44, "answer_now")])
-            self.assertNotIn("gold_answer", rows[0]["intermediate"])
-            summary = json.loads(output.with_suffix(".summary.json").read_text())
-            self.assertEqual(summary["accuracy"], 0.5)
-            self.assertEqual(summary["answer_coverage"], 0.5)
-            self.assertEqual(summary["total_action_charged_tokens"], 8)
-            self.assertEqual(summary["total_finish_charged_tokens"], 9)
-            manifest = json.loads(output.with_suffix(".manifest.json").read_text())
-            self.assertEqual(manifest["protocol"]["force_token_ids"], [7, 9])
-            self.assertEqual(manifest["protocol"]["finish_mode"], "answer_now")
-            self.assertEqual(manifest["protocol"]["continue_policy"],
-                             "fill_action_budget_suppress_think_end_and_eos")
-            self._check_bowen_grading(root, source, rows)
-
-    def _check_bowen_grading(self, root, source, rows):
-        # Optional integration with a checkout of Bowen's reference version.
-        bowen_repo = os.environ.get("BOWEN_REPO")
-        if not bowen_repo:
-            return
-        problems = root / "problems.jsonl"
-        problems.write_text(json.dumps({"uid": "math_123", "gold": "42",
-                                       "question": "What is 6 times 7?"}) + "\n")
-        subprocess.run(
-            [sys.executable, "-m", "adaptive_restart.grade_outcomes", str(root),
-             "--problems", str(problems), "--states", str(source),
-             "--scorer", "team", "--sc-repo", str(resolve_sc_repo())],
-            cwd=bowen_repo, check=True, capture_output=True, text=True,
-        )
-        grades = [json.loads(line) for line in (root / "grades.jsonl").read_text().splitlines()]
-        self.assertEqual([g["outcome_id"] for g in grades], [r["outcome_id"] for r in rows])
-        self.assertEqual([g["correct"] for g in grades], [True, False])
-
-    def test_shared_state_rejects_different_quantization(self):
-        state = {**make_state(), "quantization": "none"}
-        backend = Backend([])
-        backend.quantization = "bnb4"
-        with self.assertRaisesRegex(ValueError, "quantization"):
-            continue_action(state, backend, action_budget=2, seed=43)
-
-    def test_identity_failure_does_not_create_result_files(self):
-        with TemporaryDirectory() as tmp:
-            source = Path(tmp) / "states.jsonl"
-            output = Path(tmp) / "outcomes.jsonl"
-            state = {**make_state(), "quantization": "none"}
-            state.pop("gold_answer")
-            source.write_text(json.dumps(state) + "\n")
-
-            def backend_factory(*args, **kwargs):
-                backend = Backend([])
-                backend.quantization = "bnb4"
-                return backend
-
-            args = ["--states", str(source), "--output", str(output),
-                    "--model-name", "test-model", "--action", "continue"]
-            with self.assertRaisesRegex(ValueError, "quantization"):
-                run_shared_main(args, backend_factory=backend_factory)
-            self.assertFalse(output.exists())
-            self.assertFalse(output.with_suffix(".manifest.json").exists())
-
-    def test_remaining_budget_is_checked_and_action_is_capped(self):
-        state = {**make_state(), "total_budget": 8, "spent_tokens": 4,
-                 "remaining_tokens": 4}
-        backend = Backend([Chunk([3] * 4, "length", 0.1)])
-        result = run_action(backend, state, action="continue",
-                            protocol={"action_budget": 512, "finish_reserve": 3, "finish": False}, seed=43)
-        self.assertEqual(backend.calls[0][1], 4)
-        self.assertEqual(result["allocated_action_budget"], 4)
-        self.assertEqual(result["total_charged_tokens"], 8)
-        self.assertEqual(result["remaining_tokens_after_action"], 0)
-        self.assertTrue(result["done"])
-        self.assertEqual(result["finish_reason"], "budget_exhausted")
-        state["remaining_tokens"] = 2
-        with self.assertRaisesRegex(ValueError, "remaining_tokens"):
-            continue_action(state, Backend([]), action_budget=1, seed=43)
-
-    def test_branch_style_call_has_full_budget_and_replayable_trace(self):
-        state = {**make_state(), "total_budget": 604, "spent_tokens": 4,
-                 "temperature": 0.6, "top_p": 0.95}
-        original = copy.deepcopy(state)
-        backend = Backend([Chunk([3] * 512, "length", 1.0)])
-        result = run_action(state, backend, action="continue", action_budget=512)
-        self.assertEqual(state, original)
-        self.assertEqual(backend.calls[0][1:3], (512, 43))
-        self.assertEqual(backend.calls[0][4]["temperature"], 0.7)
-        self.assertEqual(backend.calls[0][4]["top_p"], 0.9)
-        self.assertEqual(result["remaining_tokens_after_action"], 88)
-        self.assertFalse(result["done"])
-        self.assertEqual(result["finish"], "step_only")
-        self.assertEqual(result["requested_action_budget"], 512)
-        self.assertEqual(result["delta_inserted_tokens"], 0)
-        trace = result["traces"][0]
-        self.assertEqual(trace["prefix_ids"], [1, 2] + [3] * 512)
-        self.assertEqual(trace["generated_ids"], [3] * 512)
-        self.assertEqual(trace["delta_charged_tokens"], 512)
-        self.assertFalse(trace["has_thinking_end"])
-        self.assertFalse(trace["has_eos"])
-        self.assertIsNone(trace["candidate_answer"])
-        self.assertEqual(result["next_state"], result["intermediate"])
-        self.assertEqual(result["next_state"]["spent_tokens"], 516)
-
-    def test_flat_sampling_overrides_protocol_without_mutating_it(self):
-        backend = Backend([Chunk([3], "length", 0)])
-        protocol = {"temperature": 0.8, "top_p": 0.9, "top_k": 10}
-        original = dict(protocol)
-        continue_action(make_state(), backend, action_budget=1, seed=44,
-                        temperature=0.6, top_p=0.95, top_k=20, protocol=protocol)
-        self.assertEqual(protocol, original)
-        self.assertEqual(backend.calls[0][2], 44)
-        self.assertEqual(backend.calls[0][4],
-                         {"temperature": 0.6, "top_p": 0.95, "top_k": 20,
-                          "suppress_tokens": (0, 7)})
-
-    def test_global_exhaustion_skips_finisher_and_keeps_exact_cost(self):
-        backend = Backend([Chunk([3] * 8, "length", 0)])
-        result = continue_action(make_state(), backend, action_budget=512, finish=True)
-        self.assertEqual(len(backend.calls), 1)
-        self.assertEqual(result["allocated_action_budget"], 8)
-        self.assertEqual(result["total_charged_tokens"], 10)
-        self.assertTrue(result["done"])
-        self.assertEqual(result["finish_reason"], "budget_exhausted")
-        self.assertEqual(result["delta_inserted_tokens"], 0)
-        self.assertIsNone(result["next_state"])
-
-    def test_too_small_finish_balance_does_not_insert_unpayable_controls(self):
-        backend = Backend([Chunk([3, 3], "length", 0)])
-        result = continue_action({**make_state(), "total_budget": 6}, backend,
-                                 action_budget=2, finish=True)
-        self.assertEqual(len(backend.calls), 1)
-        self.assertEqual(result["finish_status"], "insufficient_budget")
-        self.assertEqual(result["delta_inserted_tokens"], 0)
-        self.assertEqual(result["total_charged_tokens"], 4)
-        self.assertFalse(result["done"])
-        self.assertIsNotNone(result["next_state"])
-
-    def test_step_only_does_not_require_a_finisher_protocol(self):
-        backend = Backend([Chunk([3], "length", 0)])
-        result = continue_action(make_state(), backend, action_budget=1,
-                                 protocol={"force_text": "not a closing token",
-                                           "answer_max_tokens": 0})
-        self.assertFalse(result["done"])
-        self.assertEqual(len(backend.calls), 1)
-
-    def test_bf_direct_call_supports_flat_sampling_and_optional_finish(self):
-        backend = Backend([Chunk([3, 7], "think_end", 0), Chunk([4, 5, 0], "eos", 0)])
-        result = budget_forcing_action(make_state(), backend, action_budget=4, seed=44,
-                                       temperature=0.6, top_p=0.95, top_k=20, finish=True)
-        self.assertEqual(backend.calls[0][4],
-                         {"temperature": 0.6, "top_p": 0.95, "top_k": 20})
-        self.assertEqual(result["final_answer"], "42")
-        self.assertTrue(result["done"])
-        self.assertEqual(result["requested_action_budget"], 4)
-        self.assertEqual(result["total_charged_tokens"], 7)
-        self.assertEqual(result["traces"][-1]["prefix_ids"], [1, 2, 3, 7, 4, 5, 0])
-        self.assertTrue(result["traces"][-1]["has_thinking_end"])
-
-    def test_eos_without_answer_returns_control_unless_finish_is_enabled(self):
-        for finish in (False, True):
-            with self.subTest(finish=finish):
-                state = {**make_state(), "prefix_ids": [1, 7], "has_thinking_end": True}
-                backend = Backend([Chunk([3, 0], "eos", 0)])
-                result = budget_forcing_action(state, backend, action_budget=3, finish=finish)
-                self.assertEqual(result["done"], finish)
-                self.assertEqual(result["total_charged_tokens"], 4)
-                self.assertEqual(len(backend.calls), 1)
-                self.assertTrue(result["traces"][0]["has_eos"])
-                self.assertIsNone(result["next_state"])
-
-    def test_cli_defaults_to_step_only(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source, output = root / "states.jsonl", root / "outcomes.jsonl"
-            source.write_text(json.dumps(make_state()) + "\n")
-            backend = Backend([Chunk([3, 3], "length", 0)])
-            args = ["--states", str(source), "--output", str(output),
-                    "--model-name", "test-model", "--action", "continue",
-                    "--action-budget", "2", "--rollout-seeds", "43"]
-            self.assertEqual(run_shared_main(args, backend_factory=lambda *a, **kw: backend), 0)
-            result = json.loads(output.read_text())
-            self.assertFalse(result["done"])
-            self.assertEqual(result["finish"], "step_only")
-            self.assertEqual(result["delta_charged_tokens"], 2)
-            self.assertEqual(len(backend.calls), 1)
-            manifest = json.loads(output.with_suffix(".manifest.json").read_text())
-            self.assertFalse(manifest["protocol"]["finish"])
-            self.assertNotIn("force_token_ids", manifest["protocol"])
 
 
 if __name__ == "__main__":

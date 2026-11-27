@@ -1,9 +1,10 @@
 # Budget Forcing and Continue pilots
 
-For Chen's Branch-compatible single-step Continue/BF interface, start with
+For Chen's Continue/BF delivery, start with
 [docs/CHEN_CONTINUE_BF_HANDOFF.md](docs/CHEN_CONTINUE_BF_HANDOFF.md). It uses
 `sllm_exp.controller_actions`, shares Branch's loaded model, and defaults to
-an action step with no automatic finisher or reserved answer budget.
+an action followed by the injected common policy and a final-answer outcome.
+Inki will supply the common prompt/policy; the callable hook is ready here.
 
 For natural completion, terminal finish, and resumable Continue on Bowen's shared `states_dev300_b4096.jsonl`,
 see [docs/TEAM_ACTION_INTERFACE.md](docs/TEAM_ACTION_INTERFACE.md). The BF pilot
@@ -110,29 +111,30 @@ so it may exceed `len(prefix_ids)`. The action never regenerates that prefix.
 ```python
 from sllm_exp.controller_actions import continue_action, budget_forcing_action
 
-# One Continue step in the shared outcome format; Chen's wrapper may continue.
-step = continue_action(state, backend, action_budget=512, seed=43,
-                       temperature=0.6, top_p=0.95, top_k=20)
+# common_policy is the shared callable supplied by Inki.
+finished = continue_action(state, backend, action_budget=512, seed=43,
+                           temperature=0.6, top_p=0.95, top_k=20,
+                           common_policy=common_policy)
+answer = finished["final_answer"]
 
-# One BF step, then the common natural finisher to a terminal outcome.
-finished = budget_forcing_action(state, backend, action_budget=512, seed=43,
-                                 max_waits=1, temperature=0.6, top_p=0.95,
-                                 top_k=20, finish=True)
+# Action-only debugging does not require a common policy.
+step = budget_forcing_action(state, backend, action_budget=512, seed=43,
+                             max_waits=1, finish=False)
 ```
 
-Continue fills its action allocation while suppressing `</think>` and EOS.
-Both actions allocate `min(action_budget, total_budget - spent_tokens)`;
-no tokens are reserved before the action. The completed step returns full
-Branch-style traces and `intermediate`/`next_state` when continuation is legal.
-With finishing enabled it appends `</think>\n\n` and generates the answer
-within the remaining global budget. If controls plus an answer token cannot
-fit, it leaves the action state intact instead of exceeding the cap. BF has an
-optional natural finisher. Python calls and the shared-state CLI default to
-step-only; pass `finish=True` or `--finish` explicitly to enable finishing.
+Continue naturally generates up to its action cap, allowing `</think>` and EOS.
+Both actions allocate `min(action_budget, total_budget - spent_tokens)` with
+no advance answer reserve. The wrapper passes the exact post-action state and
+remaining budget to the injected common policy, using the same loaded backend.
+Final costs include both stages and any inserted prompt/control tokens.
+If generation already reaches EOS or exhausts the budget, no second policy call
+is made. Full mode defaults to `finish=True`; missing a policy raises an error
+before generation. Use `finish=False` or `--step-only` for action-only debugging.
 
 Run Qwen3-14B BF16 from the repository root using the same state file, model
 revision and rollout seeds as the Restart run. The example uses Bowen's
-reference model revision and sampling settings.
+reference model revision and sampling settings. The callback path below is a
+placeholder for the module Inki will provide; replace it before a full run.
 
 ```bash
 python -m sllm_exp.run_shared_states \
@@ -140,12 +142,14 @@ python -m sllm_exp.run_shared_states \
   --output runs/continue14b/outcomes.jsonl \
   --model-name Qwen/Qwen3-14B --revision 40c069824f4251a91eefaf281ebe4c544efd3e18 \
   --action continue --action-budget 512 \
+  --common-policy your_team.common_policy:finish \
   --temperature 0.6 --top-p 0.95 --top-k 20 --rollout-seeds 43 44
 ```
 
 The output directory contains outcomes, optional terminal grades, a manifest
-and a summary. Add `--finish --answer-max-tokens 1024` for the optional Continue
-answer phase. Use `outcome_id` to join Continue grades and
+and a summary. The injected policy owns the shared prompt and answer generation;
+there is no built-in forced-close prompt or 1024-token answer cap. Use `outcome_id`
+to join Continue grades and
 `(state_id, seed, finish)` to pair action results. A step-only `done=false` row is
 not a full-solution accuracy observation. The manifest records the actual
 protocol; the runner requires new output paths for each run. The separate

@@ -1,96 +1,121 @@
 # Continue / BF：给 Chen 的代码交付
 
-对齐 Muyun 的 `self-consistency` 提交 `7a6df10` 中的
-`src.methods.controller_branch.branch_action`。本交付入口是
-`sllm_exp.controller_actions`，不是独立的 `team_actions` 自然 Continue 协议。
+入口：`sllm_exp.controller_actions.continue_action` 和
+`sllm_exp.controller_actions.budget_forcing_action`。
+按 Inki 最新说明，完整入口执行 **动作 → 共同策略 → 最终答案 outcome**。
+共同策略使用同一个基模和公共 prompt；**公共 prompt 由 Inki 后续提供**，
+本仓库提供可注入接口，不内置一套替代 prompt。
 
-## 一次加载，分别调用动作
-
-两个仓库都需要在 Python import 路径中；共享 scorer 使用同一份 SC checkout。
+## 调用方式
 
 ```python
-from src.backends.transformers_backend import TransformersBackend
-from src.methods.controller_branch import branch_action
 from sllm_exp.controller_actions import continue_action, budget_forcing_action
 
-backend = TransformersBackend(
-    model_name="Qwen/Qwen3-14B",
-    enable_thinking=True,
-    revision="40c069824f4251a91eefaf281ebe4c544efd3e18",
-)
-
+# state：保存的精确 token 状态；backend：已经加载的模型。
+# common_policy：Inki 实现并传入的函数，协议见下文。
 settings = dict(action_budget=512, seed=43,
-                temperature=0.6, top_p=0.95, top_k=20)
+                temperature=0.6, top_p=0.95, top_k=20,
+                common_policy=common_policy)
 
-# 同一个原始 state、同一份已加载模型；三次调用是独立反事实动作。
 continued = continue_action(state, backend, **settings)
-branched = branch_action(state, backend, num_branches=2, **settings)
 forced = budget_forcing_action(state, backend, max_waits=1, **settings)
+answer = continued["final_answer"]
 ```
 
-BF/Continue 自动建立一个轻量 `HFBackend.from_backend(backend)` 适配对象，
-引用原来的 model 和 tokenizer，不加载第二份权重，也不修改 Branch 后端。
-模型 revision、tokenizer 指纹和 generation signature 仍检查；不能移除身份字段绕过不匹配。
-原生 HFBackend 也仍可使用。其他推理引擎需要另写适配器。
+这两个调用是从同一个原始 state 出发的独立对比，不是顺序执行。
+默认 `finish=True`，完整入口负责调用共同策略并返回最终结果。
+共同策略尚未接入时明确报错，且不会先生成动作 tokens。
+仅调试动作阶段时用 `finish=False`，此时不要求共同策略。
+`run_action(state, backend, action="continue", ...)` 也支持相同参数；
+旧 backend-first 参数顺序和 `protocol` 映射仍兼容。
 
-## 输入、预算与输出
+可以直接传 Muyun 的 `TransformersBackend`。动作通过
+`HFBackend.from_backend(backend)` 复用其 `.model`、`.tokenizer` 和身份信息，
+共同策略拿到的是传入的原始 backend 对象，不会再加载一份模型。
+也支持本仓库的 `HFBackend`；适配器面向 Transformers，不自动支持其他推理引擎。
 
-- 必需 state 字段：`state_id`、`problem_id`、`prompt_ids`、`prefix_ids`、
-  `total_budget`、`spent_tokens`。直接延续精确 IDs，不修改输入 state，不读取 gold。
-- 两个动作均分配 `min(action_budget, total_budget-spent_tokens)`，不先扣收尾预留。
-- Continue 保留延长 thinking 的定义：抑制 `</think>` 和 EOS，填满动作额度。
-  BF 保留拒绝关闭、插入 Wait 和必要关闭 token 的控制逻辑。
-- 默认 `seed=43`；有效默认采样为 `0.7/0.9/20`，与 Branch 函数相同。
-  上例显式使用 `0.6/0.95/20`。显式采样优先于兼容的 `protocol` 映射；
-  不会自动继承 state 中用于采集前缀的采样设置。
-- outcome 保留 Branch 的核心：`state_id/action/status/done/final_answer/finish_reason`、
-  三项 `delta_*`、`total_charged_tokens` 和 `traces`；另有 requested/allocated action budget。
-- 每条 trace 有完整 `prefix_ids`、`generated_ids`、`inserted_ids`、`raw_response`、
-  `candidate_answer`、`has_thinking_end`、`has_eos`、`finish_reason` 和三项 delta 成本。
-- 所有生成、丢弃、插入的 tokens 均计费；历史成本只加一次。
-  下一阶段 `spent_tokens` 必须来自 `total_charged_tokens`，不能以保留前缀长度代替。
-- `intermediate` 保存动作边界的完整状态；合法续写时 `next_state` 可直接复用。
-  EOS 路径或已终止时 `next_state=None`，仍能通过 trace 查看准确的完整前缀。
+## 动作与预算
 
-## 收尾开关
+必需字段：`state_id`、`problem_id`、`prompt_ids`、`prefix_ids`、
+`total_budget`、`spent_tokens`。保留并核验已有模型身份信息，不修改输入 state。
+默认 seed 为 43，动作采样为 temperature=0.7、top_p=0.9、top_k=20；
+显式参数覆盖兼容的 `protocol` 映射，不自动继承前缀采集时的采样设置。
 
-默认 `finish=False`，只做动作，与 Branch 的动作阶段边界一致。
-动作有答案或耗尽全局预算时 `done=True`；其他正常动作结束返回 `done=False`。
-动作阶段 EOS 而无答案、仍有预算时，由 Chen 的 wrapper 决定 Restart/Stop；
-不得继续解码带 EOS 的前缀。非法 BF 协议（例如缺失 thinking 起始）也可能终止并报告原因。
+- Continue 自然续写：`action_budget` 是上限，不抑制 `</think>` / EOS，
+  不强制写满、不强制关闭 thinking。可在动作内自然进入答案阶段。
+- BF 保留自身的 Wait、拒绝关闭和必要关闭控制；动作后同样交给公共回调。
+- 两者分配 `min(action_budget, total_budget - spent_tokens)`，不提前扣收尾预留。
+- 原题 prompt 不扣生成预算；新增生成、丢弃、插入的控制或公共 prompt tokens 均计费。
+  历史费用只加一次，不能用保留前缀长度代替累计用量。
 
-可选 `finish=True`：Continue 在剩余预算内插入 `</think>\n\n` 并生成答案，
-BF 在剩余预算内自然续写。所有收尾 token 加入 delta 总成本，
-`remaining_tokens_after_action` 保留动作边界余额，`remaining_tokens_after_rollout` 为最终余额。
-动作耗尽预算时不运行收尾。Continue 若余额不足以插入关闭文本并生成至少一 token，
-不插入控制 token，返回 `finish_status="insufficient_budget"`，保持可用动作状态。
-收尾是可选的单路径策略；跨 Branch 的统一收尾与聚合仍由 Chen 的 wrapper 决定。
+例如总额 4096、历史已用 1024、动作实际花 512：共同策略收到已用 1536、
+剩余 2560。若动作提前 EOS，不重复续写；若动作耗尽全局预算，也不调用共同策略。
+预算耗尽且无法提取答案时返回 `final_answer=None`。
 
-同一 controller 决策只选择一个动作，随后统一流程完成作答；
-这里的可复用状态也可供 wrapper 消费，不要求实现多轮 controller。
-K 次 rollout 由调用方用明确 seeds 从同一原始 state 调度。
+## Inki 需要实现的共同策略接口
 
-## CLI 与兼容入口
+类型声明和计费检查在 `sllm_exp/common_policy.py`。
 
-`python -m sllm_exp.run_shared_states` 默认单步；加 `--finish` 才收尾。
-`--step-only` 保留为显式单步选项。旧 `--finish-reserve` 参数接收后警告并忽略，
-不会缩减 controller 动作预算；`team_actions` 的独立协议保持自己的 reserve 规则。
-支持固定 `--revision`、独立 `--labels --evaluate`，gold 不进入动作。
-`done=False` 不计作完整解题正确率。
+```python
+def common_policy(state, backend, *, remaining_budget, seed,
+                  temperature, top_p, top_k):
+    # state 是动作结束后的私有副本，包含完整 prompt_ids / prefix_ids，
+    # 更新后的 spent_tokens / remaining_tokens，以及模型身份字段。
+    # 使用同一个 backend、公共 prompt，在 remaining_budget 内继续并作答。
+    # inserted 包括公共 prompt / 控制 token，generated 包括丢弃的生成。
+    # 以下名称是实现方计算得到的值，不是内置公共策略。
+    return {
+        "done": True,
+        "final_answer": answer,  # 提取后的 str，无法作答则 None
+        "finish_reason": reason,  # 例如 eos 或 budget_exhausted
+        "delta_generated_tokens": generated,
+        "delta_inserted_tokens": inserted,
+        "delta_charged_tokens": generated + inserted,
+        "total_charged_tokens": state["spent_tokens"] + generated + inserted,
+        "latency_sec": elapsed_seconds,
+    }
+```
 
-通用分发支持 `run_action(state, backend, action="continue", action_budget=512, ...)`。
-旧 backend-first 顺序和 `protocol` 映射仍可调用，但默认也不收尾；
-旧调用若需要自动收尾，必须显式传 `finish=True`。
+回调负责公共 prompt 的实际构造、生成停止和答案提取；这里不替 Inki 决定 prompt。
+传入的 seed 和采样参数与动作调用相同；若公共策略使用其他阶段规则，
+由该策略显式实现，并建议用可选的 `policy_metadata` 记录 prompt 版本和实际设置。
+
+必须返回 terminal outcome，三项 delta 只计算共同策略新增费用。
+`total_charged_tokens` 必须等于接收状态的已用量加本阶段费用；不能超过总预算。
+若报告 `budget_exhausted`，必须确实用尽余额。费用、终态和可选 traces 会被检查。
+回调输入不含 gold，返回值也不能含 gold / 正确率；评分在动作外单独进行。
+
+不要求交付思考文本。可选 `traces` 若提供，每条包含三项 delta 成本，合计必须与
+回调费用一致；若还提供 `generated_ids` / `inserted_ids`，长度须与相应费用一致。
+不提供 traces 时，接口自动保留一条费用摘要，不编造 token IDs 或推理过程。
+
+## 返回结果与 CLI
+
+最终 outcome 保留 `state_id`、`action`、`status`、`done`、`final_answer`、
+`finish_reason`、三项 `delta_*`、`total_charged_tokens` 和 `traces`。
+完整模式的费用覆盖动作和共同策略；`intermediate` 留存动作边界，
+`remaining_tokens_after_action` 是交接余额，`remaining_tokens_after_rollout` 是最终余额。
+`next_state=None` 表示完整流程已结束。Continue 的新格式为 `chen-outcome-v2`。
+
+公共函数接入后可运行（`your_team.common_policy:finish` 是待替换的模块示例）：
+
+```bash
+python -m sllm_exp.run_shared_states \
+  --states shared/states.jsonl --output runs/continue/outcomes.jsonl \
+  --action continue --action-budget 512 --rollout-seeds 43 44 \
+  --common-policy your_team.common_policy:finish
+```
+
+CLI 默认完整模式；`--step-only` 只调试动作。旧 `--finish-reserve` 接收后警告并忽略。
+用 `--labels ... --evaluate` 单独评分；outcomes、manifest、summary 和可选 grades
+写入新路径。manifest 记录回调名称、协议和本仓库代码哈希，回调可记录自己的版本元数据。
 
 ## 验证范围
 
-相关 CPU 检查（模拟模型，不下载权重、不申请 GPU）：
+CPU 测试使用模拟模型，覆盖自然 EOS、thinking 结束后继续、精确状态交接、
+累计预算、公共 prompt 费用、非法回调结果、CLI 和共享模型适配；
+还检查真实 Branch 函数与 Continue 可以共享同一个模拟模型。
+没有运行真实 Qwen3-14B GPU 验证。
 
-```bash
-python -m unittest discover -s tests -p 'test_controller_actions.py' -v
-python -m unittest discover -s tests -p 'test_shared_backend.py' -v
-```
-
-测试覆盖默认单步、完整动作预算、精确 trace 和成本、收尾余额边界、
-backend 身份不匹配，以及真实 Branch 函数与 Continue 共用模拟模型对象。
-这不是 Qwen3-14B 的真实 GPU smoke 或准确率结果。原始 BF/Single 结果不受本次修改影响。
+普通 BF/Single 基线与独立的 `team_actions` 协议保留原行为。
+旧版本的“Continue 强制写满 + 可选强制收尾”不再是本交付入口的定义。

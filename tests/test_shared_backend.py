@@ -77,7 +77,7 @@ class SharedBackendTests(unittest.TestCase):
             with patch.object(HFBackend, "generate", autospec=True,
                               return_value=Chunk([3, 3], "length", 0.1)) as generate:
                 continued = continue_action(original, source, action_budget=2, seed=43,
-                                            temperature=0.6, top_p=0.95, top_k=20)
+                                            temperature=0.6, top_p=0.95, top_k=20, finish=False)
             branched = branch_action(original, source, action_budget=8, seed=43,
                                      temperature=0.6, top_p=0.95, top_k=20)
         adapted = generate.call_args.args[0]
@@ -89,6 +89,23 @@ class SharedBackendTests(unittest.TestCase):
         self.assertEqual(branched["final_answer"], "42")
         self.assertEqual(original, untouched)
         self.assertFalse(hasattr(source, "generate"))
+
+    def test_common_policy_receives_original_backend_without_model_reload(self):
+        source = source_backend()
+
+        def policy(after, backend, **options):
+            self.assertIs(backend, source)
+            self.assertIs(backend.model, source.model)
+            self.assertEqual(after["prefix_ids"], [1, 2, 3])
+            self.assertEqual(options["remaining_budget"], 7)
+            return dict(done=True, final_answer="42", finish_reason="eos",
+                        delta_generated_tokens=1, delta_inserted_tokens=0,
+                        delta_charged_tokens=1, total_charged_tokens=4, latency_sec=0.1)
+
+        with patch.object(HFBackend, "__init__", side_effect=AssertionError("Model reloaded")):
+            with patch.object(HFBackend, "generate", return_value=Chunk([3], "length", 0.1)):
+                result = continue_action(state(), source, action_budget=1, common_policy=policy)
+        self.assertEqual(result["final_answer"], "42")
 
     def test_adaptation_does_not_bypass_identity_checks(self):
         source = source_backend()

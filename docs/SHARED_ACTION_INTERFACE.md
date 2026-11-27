@@ -1,194 +1,122 @@
 # Shared-state Continue and Budget Forcing interface
 
-This interface runs **one action from an already saved token-exact state**.
-It is separate from the archived 100-question BF/Single pilot and from the
-dataset builder. The action never receives the gold answer. New runs use the
-shared `math500-v5-wrapped-labels` scorer from `self_consistency`.
+The delivered entry executes one action from an immutable saved state, then
+calls the team's injected common policy to return a **final-answer outcome**.
+See [the Chen handoff](CHEN_CONTINUE_BF_HANDOFF.md) for the integration example
+and callback contract. Inki will supply the common prompt/policy; this repository
+provides the hook and accounting checks, without a replacement prompt.
 
-## One 14B comparison setup
+## State and model
 
-1. Generate one Qwen3-14B BF16 Single trajectory per problem with the separate
-   `shared_state_builder`. Cut it into fixed, immutable `states.jsonl` rows.
-2. Feed the **same file and state IDs** to SC Branch and BF/Continue using the
-   same 14B checkpoint, tokenizer, runtime, action seeds, action budget and
-   action sampling. Compare their **single-step** outcomes. BF/Continue now
-   defaults to step-only; enable its optional finisher explicitly with `--finish`.
-3. Grade terminal outcomes with the same v5 scorer. Keep gold labels out of
-   action inputs. Full-solution comparisons must record and use the team's
-   agreed finishing policy; Branch's finisher remains outside its action.
+The six required fields are:
 
-The shared builder, BF runner and SC Branch runner now default to
-`Qwen/Qwen3-14B`. The builder's Single **prefix generation** follows SC's
-thinking-mode Single defaults (temperature 0.6, top-p 0.95, top-k 20). The two
-action runners use temperature 0.7, top-p 0.9, top-k 20 by default. All methods
-receive the identical saved prefix; only the action differs at comparison time.
+| Field | Meaning |
+| --- | --- |
+| `state_id` | Nonempty identifier of this exact prefix and its cost |
+| `problem_id` | String or integer problem identifier |
+| `prompt_ids` | Nonempty list of original prompt token IDs |
+| `prefix_ids` | Exact generated token IDs retained in context |
+| `total_budget` | Positive global generated/control-token cap |
+| `spent_tokens` | Historical cost, including earlier rejected and inserted tokens |
 
-### Compatibility with self-consistency `7a6df10`
+`0 <= len(prefix_ids) <= spent_tokens <= total_budget` must hold. Optional
+`remaining_tokens` must equal `total_budget - spent_tokens`. Original prompt
+length is not deducted from the generation budget. The input is never mutated.
+The optional model name, revision, tokenizer fingerprint, generation signature,
+quantization and thinking metadata are checked against the backend.
 
-| Item | Shared builder | BF/Continue | SC Branch |
-| --- | --- | --- | --- |
-| Model default | Qwen3-14B BF16 | Qwen3-14B BF16 | Qwen3-14B BF16 |
-| State core | `state_id`, `problem_id`, `prompt_ids`, `prefix_ids`, `total_budget`, `spent_tokens` | Reads those exact IDs and costs | Reads those exact IDs and costs |
-| Remaining budget | Writes `remaining_tokens` | Checks it and caps the action by it | Ignores the extra field and recomputes `total_budget - spent_tokens` |
-| Model identity | Writes revision, tokenizer fingerprint, generation signature, `quantization="none"` | Checks all present fields | Checks revision, fingerprint and signature; its backend is BF16 |
-| Action sampling | Saves prefix-generation settings | Defaults to 0.7/0.9/20 | Defaults to 0.7/0.9/20 |
-| One-step output | Not an action | Default; `--finish` opts into finishing | Runner is single-step |
-| Outcome core | Not an action | `status`, `done`, `final_answer`, `finish_reason`, `delta_*`, `total_charged_tokens`, `traces` | Same core fields |
-| Gold labels | Separate `labels.jsonl` | `--evaluate --labels ...` reads it outside the action | Same separate-label option |
+Use the same state file, checkpoint, tokenizer and software versions as the
+Branch runner and shared state builder. Default model is Qwen3-14B BF16.
+Default **action** sampling is 0.7/0.9/20 with seed 43, independently of the
+Single prefix builder's 0.6/0.95/20 settings. Pass explicit sampling if the team
+chooses different settings. Gold labels remain outside action and policy inputs.
 
-The common state and outcome **core is compatible**, but the current CLI and
-extra metadata are not field-for-field identical. BF additionally reports
-before/after budget fields and BF events; SC reports branch-specific fields.
-Both runners support `--revision` and separate `--labels` at these commits.
-Both backends verify the model revision and software-dependent
-`generation_signature` against the saved state. Use the same installed
-Transformers and PyTorch versions for collection and actions so that check
-can pass. These remaining differences are recorded here in the BF repository;
-the builder itself remains independent of action implementations.
+Both native `HFBackend` and the existing SC Transformers backend are supported.
+`HFBackend.from_backend` reuses the already loaded model and tokenizer, without
+calling a model constructor. The common policy receives the original backend,
+so all stages can use one loaded model. Other inference engines need an adapter.
 
-## Input state
-
-Pass a Python mapping to `run_action`, or one JSON object per line to
-`python -m sllm_exp.run_shared_states --states ...`. The six required fields are:
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `state_id` | nonempty string | Stable identifier of this exact prefix and its cost |
-| `problem_id` | string or integer | Problem identifier |
-| `prompt_ids` | nonempty list of integer token IDs | Exact chat prompt fed to the model |
-| `prefix_ids` | list of integer token IDs | Generated output retained in the current context |
-| `total_budget` | positive integer | Global cap on charged **new/output** tokens for this path |
-| `spent_tokens` | integer | Historical cost before this action, including earlier discarded and inserted tokens |
-
-`0 <= len(prefix_ids) <= spent_tokens <= total_budget` must hold. Prompt tokens
-are prefill context and do not reduce this new-token budget. The optional
-`remaining_tokens` must equal `total_budget - spent_tokens` when provided.
-For a Single-generated prefix, `spent_tokens == len(prefix_ids)`. After BF or
-Branch, historical rejected or discarded tokens may make `spent_tokens` larger.
-
-Example (token IDs are illustrative):
-
-```json
-{
-  "state_id": "s001",
-  "problem_id": "math_123",
-  "prompt_ids": [101, 102],
-  "prefix_ids": [201, 202, 203],
-  "total_budget": 2048,
-  "spent_tokens": 512,
-  "remaining_tokens": 1536,
-  "question": "What is 6 times 7?",
-  "enable_thinking": true,
-  "has_thinking_end": false,
-  "model_name": "Qwen/Qwen3-14B",
-  "quantization": "none",
-  "model_revision": "<pinned model commit>",
-  "tokenizer_fingerprint": "<sha256>",
-  "generation_signature": "<sha256>"
-}
-```
-
-The model name, revision, tokenizer fingerprint, generation signature,
-quantization mode, thinking mode, and `has_thinking_end` are checked when
-present. `question` helps the shared answer extractor. The state builder also
-records the original Single sampling settings, source trajectory and cut
-position; the action runner uses an explicit **action** sampling protocol.
-The action input is copied and is never mutated.
-
-## Action call and budget
+## Action and final completion
 
 ```python
-from sllm_exp.controller_actions import budget_forcing_action
+from sllm_exp.controller_actions import continue_action, budget_forcing_action
 
-outcome = budget_forcing_action(
-    state, backend, action_budget=512, max_waits=1, seed=43,
-    temperature=0.6, top_p=0.95, top_k=20, finish=False,
-)
+# common_policy is the callable supplied by Inki, not a built-in prompt.
+result = continue_action(state, backend, action_budget=512, seed=43,
+                         temperature=0.6, top_p=0.95, top_k=20,
+                         common_policy=common_policy)
+answer = result["final_answer"]
+
+# Debug just the action stage without the common-policy dependency.
+step = budget_forcing_action(state, backend, action_budget=512, finish=False)
 ```
 
-The direct entries are `continue_action` and `budget_forcing_action`, each with
-`(state, backend, *, action_budget, seed=43, temperature, top_p, top_k, finish=False)`.
-The dispatcher also accepts `run_action(state, backend, action="continue", action_budget=512)`
-or `action="budget_forcing"` (`"bf"` alias). The earlier backend-first call and
-`protocol` mapping remain accepted, but finishing now defaults to false for all
-calls. Explicit flat dispatcher options override that mapping. Effective action
-sampling defaults are 0.7/0.9/20, matching Branch, independently of settings stored
-on the source state; explicitly pass 0.6/0.95/20 when using that team protocol.
+Direct calls take `(state, backend, *, action_budget, seed=43, temperature,
+top_p, top_k, finish=True, common_policy=None)`. BF also accepts `max_waits=1`.
+The dispatcher takes `run_action(state, backend, action="continue", ...)` or
+`action="budget_forcing"` / `"bf"`. The old backend-first argument order and
+`protocol` mapping remain accepted; explicit flat arguments take precedence.
 
-Both actions use the Branch allocation rule:
+Both actions allocate `min(action_budget, total_budget - spent_tokens)`.
+There is no answer reserve. Continue naturally generates up to that cap,
+allowing `</think>` and EOS, without a forced thinking duration or closing prompt.
+An existing `</think>` permits continuing the answer. BF retains its own Wait
+and closing-token intervention, charging generated, rejected and inserted tokens.
 
-```text
-remaining_before = total_budget - spent_tokens
-allocated_action_budget = min(action_budget, remaining_before)
+After the action, the wrapper calls `common_policy` with the exact retained
+prefix, updated cumulative spending and remaining global budget. It does not
+force `</think>`, impose a 1024-token answer cap, or choose a common prompt.
+The injected policy is responsible for its prompt, stopping and extraction.
+All newly inserted prompt/control tokens must be charged as well as generation.
+For total=4096, historical=1024 and actual action cost=512, the policy receives
+spent=1536 and remaining=2560. Earlier natural EOS can leave unused budget;
+there is no obligation to pad a completed answer to the cap.
+
+Default full mode requires an explicit callable, failing before action generation
+if it is absent. EOS or global-budget exhaustion terminates without another
+policy call. Already-ended prefixes and zero-balance inputs are infeasible
+without generation. Incomplete answers may return `None` as terminal abstentions.
+BF additionally reports malformed thinking state as a terminal protocol failure.
+
+## Common policy boundary
+
+The protocol is declared in `sllm_exp/common_policy.py`:
+
+```python
+common_policy(state, backend, *, remaining_budget, seed, temperature, top_p, top_k)
 ```
 
-Continue returns `status="infeasible"` when the allocation is below one token
-or the prefix already contains a thinking end or EOS. Otherwise it extends
-the exact `prompt_ids + prefix_ids`, suppressing `</think>` and EOS until the
-allocation is filled. There is no automatic finish reserve. With `finish=True`, Continue
-appends `</think>\n\n` and generates up to the remaining budget after insertion,
-with a default answer cap of 1024. The answer generation seed is
-`(seed + 100000) % 2**32`. The finisher uses only the post-action remainder.
-If the action exhausts the global budget, it returns `done=true` with
-`finish_reason="budget_exhausted"` and no answer call. If fewer than
-`len(force_ids)+1` tokens remain, no controls are inserted; the action remains
-resumable with `finish_status="insufficient_budget"`. The deprecated
-`--finish-reserve` flag is accepted with a warning and ignored in this runner;
-the separate `team_actions` protocols retain their own reserve rules.
+The policy receives a private copy of the post-action state and the original
+backend. It returns a mapping with these required fields:
 
-BF allocates `min(action_budget, remaining_before)`. It may reject a generated
-`</think>`, insert ` Wait`, and insert a final `</think>`. Its optional finisher
-naturally continues with the remaining allowance. Every generated, rejected
-and inserted token counts toward the budget.
+| Field | Meaning |
+| --- | --- |
+| `done` | Must be `True` |
+| `final_answer` | Extracted answer string, or `None` |
+| `finish_reason` | Nonempty reason, e.g. `eos` or `budget_exhausted` |
+| `delta_generated_tokens` | All tokens generated during the common policy |
+| `delta_inserted_tokens` | Its added prompt/control tokens |
+| `delta_charged_tokens` | Sum of its generated and inserted costs |
+| `total_charged_tokens` | Incoming `spent_tokens` plus its incremental cost |
+| `latency_sec` | Finite nonnegative stage duration |
 
-The CLI defaults for **action** sampling are temperature 0.7, top-p 0.9,
-top-k 20, matching the team's SC Branch runner. These differ from the
-Single dataset builder's 0.6/0.95/20 *prefix-generation* settings.
+Costs are nonnegative integers and cannot exceed the remainder. Reporting
+`budget_exhausted` requires using the full remainder. Optional `state_id` and
+`problem_id` must identify the supplied post-action state. Gold and grades do
+not belong in this result. Optional `final_text`, `raw_answer_text` and
+`policy_metadata` can record answer text and the actual prompt version/settings.
+The same seed and sampling are forwarded; the policy owns any internal phase
+schedule, which should be recorded explicitly.
 
-## Output outcome
+Reasoning text is not required. Optional `traces` must contain incremental cost
+fields summing to policy deltas; supplied generated/inserted ID lists must match
+those costs. Without traces, the wrapper records a cost-only policy trace.
 
-`run_action` returns a dictionary; the CLI writes one JSON object per
-`state_id` and rollout seed. A simplified BF single-step outcome is:
+## Outcome, accounting and grading
 
-```json
-{
-  "state_id": "s001",
-  "problem_id": "math_123",
-  "action": "budget_forcing",
-  "status": "ok",
-  "done": false,
-  "final_answer": null,
-  "finish_reason": "action_step_complete",
-  "total_budget": 2048,
-  "spent_tokens_before_action": 512,
-  "remaining_tokens_before_action": 1536,
-  "allocated_action_budget": 512,
-  "delta_generated_tokens": 3,
-  "delta_inserted_tokens": 2,
-  "delta_charged_tokens": 5,
-  "total_charged_tokens": 517,
-  "remaining_tokens_after_action": 1531,
-  "remaining_tokens_after_rollout": 1531,
-  "traces": [{"phase": "budget_forcing_action", "prefix_ids": [201, 202, 203, 301, 302, 888, 999]}],
-  "events": []
-}
-```
-
-`traces` above is abbreviated. Both actions' traces include the complete retained
-`prefix_ids`, `generated_ids`, `inserted_ids`, `raw_response`, `candidate_answer`,
-`has_thinking_end`, `has_eos`, phase, `finish_reason`, and per-phase delta costs.
-BF `events` also records rejected closing tokens and inserted controls.
-`status` can be `ok` or `infeasible`; `done=false` means the controller may
-choose another action. As with Branch, an action-stage EOS without an answer
-does not by itself set `done=true` while global budget remains. Its trace marks
-EOS and `next_state` is null: the wrapper may Restart or Stop, but must not
-continue decoding that ended prefix. A missing answer at budget exhaustion is a terminal
-abstention, not a guessed answer. With the common finisher enabled,
-`delta_*` and `total_charged_tokens` include both phases;
-`remaining_tokens_after_action` is the balance **before** that finisher and
-`remaining_tokens_after_rollout` is the final balance.
-
-The accounting invariants are:
+Outcomes retain the shared core `state_id`, `problem_id`, `action`, `status`,
+`done`, `final_answer`, `finish_reason`, three `delta_*` costs,
+`total_charged_tokens`, and `traces`. Full-mode costs include both stages:
 
 ```text
 delta_charged_tokens = delta_generated_tokens + delta_inserted_tokens
@@ -196,49 +124,38 @@ total_charged_tokens = spent_tokens_before_action + delta_charged_tokens
 remaining_tokens_after_rollout = total_budget - total_charged_tokens >= 0
 ```
 
-For either successful action, `intermediate` is the full post-action state,
-including the new `state_id`, `parent_state_id`, original prompt, retained
-prefix, and updated spending. It represents the action boundary even when
-the rollout then answers. `next_state` references that state only when a legal
-continuation remains; it is null on terminal or EOS paths. The retained prefix
-can also be obtained from the trace, with spending from `total_charged_tokens`.
-The discarded BF tokens still count toward spending.
+`intermediate` is the exact post-action state, including its new `state_id`,
+`parent_state_id`, prompt, retained prefix and updated spending. It excludes gold.
+`remaining_tokens_after_action` records that boundary; the final remainder is
+`remaining_tokens_after_rollout`. Complete rollouts have `done=True` and
+`next_state=None`. Debug-only steps may return a legal `next_state`.
 
-Continue outcomes retain `outcome_id`, `finish`, `final_text` and
-phase-based trace aliases for earlier exports. Each trace also exposes the
-Branch-compatible prefix, generated IDs, thinking state, candidate and cost.
-Phases are `action`, `forced_insert`, and `answer`; the latter two appear only
-when finishing runs. The output includes the action and finish
-charges separately. `done` reports completion of the rollout,
-`answer_generation_reason` reports why answer generation stopped, and
-`answer_extracted` reports whether the v5 scorer found an answer.
-`raw_answer_text` preserves the answer decode with special tokens.
+Action traces include full retained prefix, generated/inserted IDs, thinking/EOS
+flags, candidate answer and costs. BF events additionally record rejected closing
+tokens and Wait. Policy traces follow the callback contract, so they need not
+include reasoning text. The final answer comes from the policy if it runs,
+even when the action trace contains an earlier candidate.
 
-## Files from the CLI
+Continue uses `chen-outcome-v2`, `finish="common_policy"` (or `"step_only"`),
+an `outcome_id`, and the protocol hash. Do not mix this natural-Continue contract
+with older forced-thinking outcomes. The separate `team_actions` protocols and
+archived BF/Single baseline are unchanged. SC Branch's existing single-step
+entry is a building block; final-solution comparisons require applying the same
+team common policy to every method, including the corresponding Branch wrapper.
 
-`--output path/outcomes.jsonl` creates outcomes, `path/outcomes.manifest.json`
-and `path/outcomes.summary.json`. `--evaluate --labels path/labels.jsonl`
-also creates `path/outcomes.graded.jsonl`. The labels file contains
-`state_id` and `gold_answer`; labels are used only for grading. Continue
-grades join to outcomes by `outcome_id`. Accuracy is calculated over scored
-terminal outcomes, including abstentions. Answer coverage is the fraction
-of successful terminal rollouts with an extracted answer. The manifest
-records source hashes, model identity, sampling, the Continue token
-suppression policy, and the actual finish configuration.
+## CLI
 
-Use the Qwen3-14B command in the README with the same input state IDs and
-explicit rollout seeds and sampling as Branch. Pair outcomes by
-`(state_id, seed, finish)`, recording each method's budget and finishing policy.
-The controller entry no longer reserves 512 tokens like the older AR-style
-protocol; do not treat those protocols or old outcome hashes as identical.
+`python -m sllm_exp.run_shared_states` defaults to full completion and requires
+`--common-policy MODULE:FUNCTION`. That module is supplied by the team; it is not
+bundled here. `--step-only` explicitly selects action-only debugging. The old
+`--finish-reserve` warns and is ignored. The old Continue-specific forced-answer
+options are removed because prompt and generation rules now belong to the policy.
 
-## Reuse Branch's already loaded model
-
-Pass an SC `TransformersBackend` directly to either action. It is automatically
-adapted using `HFBackend.from_backend(backend)`, which shares the exact model
-and tokenizer objects and delegates model/tokenizer provenance to the source.
-It does not call `from_pretrained` or mutate the source backend. Branch keeps
-using that original backend's `continue_from_state`; BF/Continue use the adapter's
-single-sequence `generate`. Raw SGLang/vLLM engines are not supported by this
-Transformers adapter. See [the Chen handoff](CHEN_CONTINUE_BF_HANDOFF.md) for the
-one-load integration example and validation scope.
+`--output path/outcomes.jsonl` also writes a manifest and summary.
+`--evaluate --labels path/labels.jsonl` writes separate terminal grades; Continue
+requires separate labels. Original states and existing outputs are not overwritten.
+Use `outcome_id` to join Continue grades and `(state_id, seed, finish)` to pair
+rollouts. Nonterminal steps do not count as full-solution accuracy observations.
+Manifest records input and code hashes, model identity, sampling, natural
+Continue policy, callback name and actual completion mode. Record the external
+policy's prompt/version in its `policy_metadata` as well for reproducibility.

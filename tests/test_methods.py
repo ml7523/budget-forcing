@@ -27,12 +27,11 @@ class FakeBackend:
         self.calls = []
 
     def encode(self, text):
-        assert text == " Wait"
-        return [9]
+        return {"Wait": [9], " Wait": [10]}[text]
 
     def decode(self, ids):
         return "".join({1: "a", 2: "b", 3: "c", 4: "42", 0: "",
-                        7: "</think>", 9: " Wait"}.get(i, "?") for i in ids)
+                        7: "</think>", 9: "Wait", 10: " Wait"}.get(i, "?") for i in ids)
 
     def generate(self, prefix, limit, seed, stop_on_think_end=False):
         self.calls.append((list(prefix), limit, seed, stop_on_think_end))
@@ -62,6 +61,34 @@ class MethodTests(unittest.TestCase):
         self.assertEqual(r.inserted_tokens, 1)
         self.assertEqual(r.final_text, "42")
         self.assertEqual(b.calls[1][1], 4)
+
+    def test_budget_forcing_configurable_rejections_and_wait_provenance(self):
+        b = FakeBackend([Chunk([1, 9, 7], "think_end", 1),
+                         Chunk([2, 7], "think_end", 1),
+                         Chunk([3, 7], "think_end", 1),
+                         Chunk([4, 0], "eos", 1)])
+        r = budget_forcing(b, [99], budget=14, think_limit=11,
+                           seed=42, max_waits=2)
+        waits = [e for e in r.events if e["phase"] == "wait"]
+        self.assertEqual(len(waits), 2)
+        self.assertEqual([e["inserted_ids"] for e in waits], [[9], [9]])
+        self.assertTrue(all(e["source"] == "budget_forcing" and
+                            e["inserted_text"] == "Wait" for e in waits))
+        self.assertEqual(r.events[0]["generated_ids"], [1, 9, 7])
+        self.assertEqual(r.inserted_tokens, 2)
+        self.assertEqual(r.generated_tokens, 9)
+        self.assertEqual(r.charged_tokens, 11)
+        self.assertEqual(r.final_text, "42")
+
+    def test_legacy_wait_text_remains_available(self):
+        b = FakeBackend([Chunk([1, 7], "think_end", 1),
+                         Chunk([2, 7], "think_end", 1),
+                         Chunk([4, 0], "eos", 1)])
+        r = budget_forcing(b, [99], budget=10, think_limit=7,
+                           seed=42, wait_text=" Wait")
+        self.assertEqual(b.calls[1][0], [99, 1, 10])
+        self.assertEqual(next(e for e in r.events if e["phase"] == "wait")
+                         ["inserted_text"], " Wait")
 
     def test_continue_reuses_exact_state_and_counts_shared_prefix(self):
         b = FakeBackend([Chunk([1, 2], "length", 1),

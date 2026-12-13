@@ -32,6 +32,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--budget", type=int, default=2048)
     p.add_argument("--think-limit", type=int, default=1536)
     p.add_argument("--max-waits", type=int, default=1)
+    p.add_argument("--wait-text", choices=["Wait", " Wait"], default="Wait",
+                   help="Text inserted after rejecting a thinking end; the archived pilot used ' Wait'")
     p.add_argument("--prefix-tokens", type=int, default=512)
     p.add_argument("--action-tokens", type=int, default=512)
     p.add_argument("--k", type=int, default=2)
@@ -165,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         "sc_repo_commit": sc_commit,
         "scorer_source_sha256": sc_hashes,
         "timing_scope": "sum of model.generate calls; excludes model load, parsing and control overhead",
-        "wait_text": " Wait",
+        "wait_text": args.wait_text,
         "sampling": {"temperature": 0.6, "top_p": 0.95, "top_k": 20},
     }
     project_root = Path(__file__).resolve().parents[1]
@@ -229,7 +231,8 @@ def main(argv: list[str] | None = None) -> int:
                 early_output = None
             elif args.method == "bf":
                 outputs = [budget_forcing(backend, prompt, args.budget,
-                                          args.think_limit, problem_seed, args.max_waits)]
+                                          args.think_limit, problem_seed, args.max_waits,
+                                          args.wait_text)]
                 state = None
                 early_output = None
             else:

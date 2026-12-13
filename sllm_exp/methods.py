@@ -56,10 +56,12 @@ def single(backend: Backend, prompt: list[int], budget: int, seed: int) -> Resul
 
 def budget_forcing(
     backend: Backend, prompt: list[int], budget: int, think_limit: int,
-    seed: int, max_waits: int = 1,
+    seed: int, max_waits: int = 1, wait_text: str = "Wait",
 ) -> Result:
-    if budget < 3 or not 1 < think_limit < budget or max_waits < 0:
+    if budget < 3 or not 1 < think_limit < budget or type(max_waits) is not int or max_waits < 0:
         raise ValueError("Need 1 < think_limit < total budget and max_waits >= 0")
+    if not isinstance(wait_text, str) or not wait_text or not wait_text.strip():
+        raise ValueError("wait_text must be a nonempty string")
     prefix = list(prompt)
     output: list[int] = []
     events: list[dict] = []
@@ -67,7 +69,7 @@ def budget_forcing(
     seconds = 0.0
     input_tokens = 0
     waits = 0
-    wait_ids = backend.encode(" Wait")
+    wait_ids = backend.encode(wait_text)
     if not wait_ids:
         raise ValueError("Wait tokenization is empty")
     finish = "length"
@@ -102,7 +104,8 @@ def budget_forcing(
                 inserted += len(wait_ids)
                 waits += 1
                 events.append({"phase": "wait", "tokens": len(wait_ids),
-                               "reason": "early_think_end", "inserted_ids": wait_ids})
+                               "reason": "early_think_end", "source": "budget_forcing",
+                               "inserted_text": wait_text, "inserted_ids": list(wait_ids)})
                 continue
             prefix.extend(chunk.ids)
             output.extend(chunk.ids)

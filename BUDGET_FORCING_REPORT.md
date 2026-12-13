@@ -121,6 +121,10 @@ python -m sllm_exp.run --method bf --model Qwen/Qwen3-0.6B \
   --output runs/bf_test100_repro
 ```
 
+上面的命令针对历史提交 `bc03cbf`，其中 `" Wait"` 是写在代码里的，
+所以没有 `--wait-text` 参数。若用当前代码复跑同一干预设置，须在 BF
+命令中加 `--wait-text ' Wait'`；当前默认值 `Wait` 是另一种实验设置。
+
 - [BF manifest](results/bf_test100/manifest.json)、[BF 逐题结果](results/bf_test100/results.jsonl)、[BF 汇总](results/bf_test100/summary.json)
 - [Single manifest](results/single_test100/manifest.json)、[Single 逐题结果](results/single_test100/results.jsonl)、[Single 汇总](results/single_test100/summary.json)
 

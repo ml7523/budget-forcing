@@ -195,7 +195,7 @@ are **code smoke tests only**; do not choose BF parameters from their scores.
 ```bash
 python -m sllm_exp.run --method bf --model Qwen/Qwen3-0.6B \
   --start-index 0 --num-problems 5 \
-  --budget 2048 --think-limit 1536 --max-waits 1 \
+  --budget 2048 --think-limit 1536 --max-waits 1 --wait-text Wait \
   --output runs/bf_dev5
 
 python -m sllm_exp.run --method continue --model Qwen/Qwen3-0.6B \
@@ -203,6 +203,17 @@ python -m sllm_exp.run --method continue --model Qwen/Qwen3-0.6B \
   --budget 2048 --prefix-tokens 512 --action-tokens 512 --k 2 \
   --output runs/continue_v2_dev5
 ```
+
+For BF, `--max-waits N` allows at most N rejected `</think>` attempts; an
+additional attempt is accepted, so this does not guarantee that the full
+thinking limit is used. New runs default to `--wait-text Wait`, matching the
+literal string in the s1 paper example. The archived 100-question pilot used
+`--wait-text ' Wait'`; use that flag when reproducing its setting. The chosen
+string is recorded in the manifest. Generated occurrences of `Wait` remain in
+the thinking event's `generated_ids`; BF insertions are separate `phase: wait`
+events with `inserted_ids` and `inserted_text`, even when both decode to the
+same word. Switching the string changes the experiment and requires new model
+inference to measure its effect.
 
 ### Continue v2: shared states and counterfactual costs
 

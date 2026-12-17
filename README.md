@@ -195,7 +195,7 @@ are **code smoke tests only**; do not choose BF parameters from their scores.
 ```bash
 python -m sllm_exp.run --method bf --model Qwen/Qwen3-0.6B \
   --start-index 0 --num-problems 5 \
-  --budget 2048 --think-limit 1536 --max-waits 1 --wait-text Wait \
+  --budget 2048 --think-limit 1536 --max-waits 3 --wait-text Wait \
   --output runs/bf_dev5
 
 python -m sllm_exp.run --method continue --model Qwen/Qwen3-0.6B \
@@ -203,6 +203,104 @@ python -m sllm_exp.run --method continue --model Qwen/Qwen3-0.6B \
   --budget 2048 --prefix-tokens 512 --action-tokens 512 --k 2 \
   --output runs/continue_v2_dev5
 ```
+
+### Fixed shared 200-problem BF baseline
+
+`--dataset-dir data/shared_baseline_train200_v1` selects the team's fixed
+MATH train questions in `problems.jsonl` order. The loader verifies the package
+checksums, the gold-free input rows, UIDs, and stored prompt IDs. Before any
+generation, it also checks that Qwen3-14B renders exactly the supplied
+`prompts_nogold.jsonl` token IDs. The dataset protocol supplies the pinned
+model revision; a conflicting model, revision, seed, quantization, prompt, or
+budget is rejected. Gold is passed only to the scorer.
+
+On a BF16-capable GPU, after installing requirements and making the v5 SC
+scorer checkout available, run each frozen budget in a separate output folder:
+
+```bash
+for budget in 1024 2048 4096; do
+  python -m sllm_exp.run \
+    --dataset-dir data/shared_baseline_train200_v1 \
+    --sc-repo ../self_consistency --method bf \
+    --start-index 0 --num-problems 200 \
+    --budget "$budget" --think-limit "$((budget * 3 / 4))" \
+    --max-waits 3 --wait-text Wait \
+    --output "runs/bf_train200_b${budget}"
+done
+```
+
+The 75% thinking limit and up to three rejected closes above are the current
+BF baseline policy. Freeze it with the team
+before reporting the 200-problem scores. The budget includes thinking,
+answering, rejected generated closes, and inserted control tokens; prompt
+tokens are logged separately. Use `charged_tokens` for actual token cost and
+`seconds` for model-generation latency. The dataset directory is versioned in
+this repository. The Modal launcher uploads its verified contents with each run.
+
+#### Modal/vLLM runner and SC-aligned measurements
+
+`scripts/modal_bf_team.py` runs the same BF intervention on Modal with the
+team's pinned Qwen3-14B BF16 revision, vLLM 0.11.0, L40S, batch size 2,
+prefix caching, and v5 scorer. It uses the same original 200 questions and
+1024/2048/4096 total generated-token budgets as SC. The `--plan-only` command
+checks the local dataset and prints the run ID without starting a GPU function:
+
+```bash
+python -m pip install modal
+modal setup
+modal run scripts/modal_bf_team.py --total-budget 1024 --plan-only
+modal run --detach scripts/modal_bf_team.py --total-budget 1024
+modal run --detach scripts/modal_bf_team.py --total-budget 2048
+modal run --detach scripts/modal_bf_team.py --total-budget 4096
+```
+
+The launcher expects the SC scorer checkout at `../self_consistency` (or set
+`BF_SC_REPO`). Each budget has its own run ID and Modal Volume checkpoints.
+For a smaller GPU pilot, use `--num-problems 2`; do not compare its accuracy
+with the complete SC results. Later, download a run with
+`modal run scripts/modal_bf_team.py --download-run RUN_ID` and check
+`summary.json` has `complete: true` for the 200-question result.
+
+The BF runner writes per-question `results.jsonl`, compact `results.csv`,
+`summary.json`, `manifest.json`, package/runtime details, batch timings, and
+dataset checksums. `charged_tokens` counts all generated tokens (including
+rejected `</think>` and inferred hidden stop tokens) plus inserted `Wait` and
+forced `</think>`; the original prompt is excluded. `request_latency_seconds`
+spans the first batch submission to the final observed vLLM engine output for
+that question, including every BF thinking/answer call and time between them.
+This follows SC's engine-step timing and excludes model load and grading.
+For scoring, the Modal runner calls the same v5 extraction, mathematical vote,
+and equivalence functions as SC on the visible generated response. An inferred
+hidden EOS is charged but is not appended to the text passed to the scorer.
+`total_recorded_engine_batch_seconds` sums the wall time of the BF generation
+calls; it is not GPU-hours. Keep the GPU, batch size, software and measurement
+definition fixed before comparing BF and SC latency.
+
+The default thinking limit is 75% of B: 768/1536/3072 for B=1024/2048/4096;
+the default `max_waits` is 3. The thinking limit takes precedence: if another
+`Wait` plus room to continue would exceed it, BF accepts the next `</think>`
+instead. The 1024/2048/4096 total budgets remain hard caps, including inserted
+controls and rejected closing tokens.
+One token of that limit is reserved for a forced `</think>` if needed. Thus at
+least 256/512/1024 tokens remain for the answer when BF reaches the thinking
+limit; an earlier accepted `</think>` leaves more. `--think-limit` and
+`--max-waits` are fixed BF policy choices, not separate budgets. Answer length
+can change accuracy: a short reserve may truncate the final answer, while a
+large reserve forces reasoning to end sooner. Report `answer_coverage`,
+`truncation_rate`, `answer_truncation_rate`, `forced_think_end_rate`, and the average thinking, answer,
+and charged token counts alongside accuracy and latency.
+`summary.json` also reports `total_wait_interventions` (all inserted `Wait`
+events), `problems_with_wait`, and `wait_intervention_distribution` (number of
+problems with 0, 1, 2, ... insertions). Each `results.jsonl` row retains its
+own `wait_interventions` and `events`; a naturally generated word “Wait” is
+not counted as an intervention. The local `sllm_exp.run` summary provides the
+same total and distribution, naming the coverage field `rollouts_with_wait`
+because that runner can produce multiple rollouts per problem.
+
+The complete Qwen3-14B train200 results and run references are in
+[`docs/TEAM_TRAIN200_BF.md`](docs/TEAM_TRAIN200_BF.md). The older
+[`BUDGET_FORCING_REPORT.md`](BUDGET_FORCING_REPORT.md) describes the separate
+Qwen3-0.6B MATH-500 pilot.
 
 For BF, `--max-waits N` allows at most N rejected `</think>` attempts; an
 additional attempt is accepted, so this does not guarantee that the full

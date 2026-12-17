@@ -1,0 +1,14 @@
+{
+  "problems": 300,
+  "states": 657,
+  "rendered_problems": 300,
+  "prompt_matches": 657,
+  "state_id_matches": 657,
+  "gold_matches": 300,
+  "gold_check": "passed",
+  "reference_sha256": {
+    "problems.jsonl": "62cf82c5446ee0bc95df77cbfbbe8aa4ba5d26ef87c00e91dc201be7f31c15d9",
+    "problems_nogold.jsonl": "a64c2076f68e3c6621fb9ebce32b30ee216a509bb12a5ecd08dab3b975560d02",
+    "states_dev300_b4096.jsonl": "3f4ffb9b10ba7e43c9fb30d221171f02c1d1f65acad0a2be453dccde0324d677"
+  }
+}

@@ -1,0 +1,6 @@
+这份是我们三种 baseline 共用的固定 200 道新题。来自固定版本 MATH train，与参考 300、历史 1900 及 3 道试跑题均不重复。
+请 SC、BF、Adaptive 都使用 problems_nogold.jsonl 的全部 200 行、同一顺序，从原题开始，不使用中途 states。
+problems.jsonl 含 gold，仅离线评分使用；prompt.txt 和 prompts_nogold.jsonl 用于核对输入。
+模型统一 Qwen3-14B BF16 固定 commit、thinking on，预算 1024/2048/4096，具体参数见 protocol.json。
+请确认 Adaptive/controller 不用这 200 题训练或调参。正式比较 latency 前，GPU/引擎/软件/batch 和测量口径也需一致。
+请勿各自重抽题，输出按 uid 对齐。数据源是 MATH train，此轮结果与之前 MATH-500 结果分别报告。

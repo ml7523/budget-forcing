@@ -80,6 +80,27 @@ class MethodTests(unittest.TestCase):
         self.assertEqual(r.charged_tokens, 11)
         self.assertEqual(r.final_text, "42")
 
+    def test_budget_forcing_default_three_waits_and_think_cap_priority(self):
+        chunks = [Chunk([1, 7], "think_end", 1),
+                  Chunk([2, 7], "think_end", 1),
+                  Chunk([3, 7], "think_end", 1),
+                  Chunk([1, 7], "think_end", 1),
+                  Chunk([4, 0], "eos", 1)]
+        r = budget_forcing(FakeBackend(chunks), [99], budget=20,
+                           think_limit=15, seed=42)
+        self.assertEqual(sum(e["phase"] == "wait" for e in r.events), 3)
+        self.assertEqual(r.finish_reason, "natural_think_end/eos")
+        self.assertLessEqual(r.charged_tokens, 20)
+
+        b = FakeBackend([Chunk([1, 7], "think_end", 1),
+                         Chunk([2, 7], "think_end", 1),
+                         Chunk([4, 0], "eos", 1)])
+        capped = budget_forcing(b, [99], budget=10,
+                                think_limit=7, seed=42, max_waits=5)
+        self.assertEqual(sum(e["phase"] == "wait" for e in capped.events), 1)
+        self.assertEqual(capped.finish_reason, "natural_think_end/eos")
+        self.assertLessEqual(capped.charged_tokens, 10)
+
     def test_legacy_wait_text_remains_available(self):
         b = FakeBackend([Chunk([1, 7], "think_end", 1),
                          Chunk([2, 7], "think_end", 1),
@@ -218,11 +239,15 @@ class MethodTests(unittest.TestCase):
                                         "results": [{"correct": True, "has_answer": True,
                                                      "truncated": False, "charged_tokens": 9, "seconds": 1.0,
                                                      "forced_think_end": False,
-                                                     "wait_interventions": 0,
+                                                     "wait_interventions": 2,
                                                      "input_tokens_processed": 3,
                                                      "finish_reason": "eos"}]}) + "\n")
             self.assertEqual(_load_completed(path), {10})
-            self.assertEqual(_summarize(path)["accuracy"], 1.0)
+            summary = _summarize(path)
+            self.assertEqual(summary["accuracy"], 1.0)
+            self.assertEqual(summary["total_wait_interventions"], 2)
+            self.assertEqual(summary["rollouts_with_wait"], 1)
+            self.assertEqual(summary["wait_intervention_distribution"], {"2": 1})
 
     def test_counterfactual_summary_separates_early_problems(self):
         with TemporaryDirectory() as tmp:

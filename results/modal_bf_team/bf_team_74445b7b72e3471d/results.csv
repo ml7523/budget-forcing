@@ -1,0 +1,201 @@
+uid,correct,voted_answer,charged_tokens,generated_tokens,request_latency_seconds,seed,thinking_generated_tokens,answer_generated_tokens,inserted_tokens,rejected_think_end_tokens,forced_think_end,wait_interventions,truncated,answer_truncated
+math_train:prealgebra:127,True,90,3677,3676,162.18109666700002,42,3071,605,1,0,True,0,False,False
+math_train:geometry:868,True,$4 + 3\sqrt{2}$<|im_end|>,3087,3086,137.93964370700002,43,3071,15,1,0,True,0,False,False
+math_train:algebra:320,False,,1638,1635,157.13653738300002,44,1220,415,3,3,False,3,False,False
+math_train:prealgebra:5,False,,3081,3079,129.65810039500002,45,3070,9,2,1,True,1,False,False
+math_train:geometry:403,False,,4096,4095,181.22917152699995,46,3071,1024,1,0,True,0,True,True
+math_train:prealgebra:1023,True,25,3636,3635,162.23047649399996,47,3071,564,1,0,True,0,False,False
+math_train:algebra:1105,False,,3434,3430,150.97635917700006,48,3068,362,4,3,True,3,False,False
+math_train:prealgebra:796,True,46,1920,1917,150.770671107,49,1561,356,3,3,False,3,False,False
+math_train:counting_and_probability:159,True,40,2690,2687,128.307494668,50,2320,367,3,3,False,3,False,False
+math_train:algebra:853,False,,1959,1956,119.133001347,51,1811,145,3,3,False,3,False,False
+math_train:geometry:825,True,252\pi,1338,1335,78.05846828899996,52,1000,335,3,3,False,3,False,False
+math_train:prealgebra:756,True,\dfrac{2}{3},1763,1760,76.63220618999992,53,1460,300,3,3,False,3,False,False
+math_train:precalculus:547,True,$\begin{pmatrix} 0 & 3 \\ 0 & -1 \end{pmatrix}$<|im_end|>,3714,3713,156.01445378100004,54,3071,642,1,0,True,0,False,False
+math_train:algebra:293,True,-16,2412,2409,209.87265956099998,55,1914,495,3,3,False,3,False,False
+math_train:algebra:831,True,4x^3(2x^2 + 7),1513,1510,101.70455410099999,56,1158,352,3,3,False,3,False,False
+math_train:counting_and_probability:688,False,,2648,2645,116.29420947499989,57,1940,705,3,3,False,3,False,False
+math_train:prealgebra:439,False,,3905,3904,171.83206828400012,58,3071,833,1,0,True,0,False,False
+math_train:counting_and_probability:54,True,\dfrac{1}{4},3199,3198,142.72421793800004,59,3071,127,1,0,True,0,False,False
+math_train:precalculus:338,False,,1797,1794,190.03148570400003,60,1289,505,3,3,False,3,False,False
+math_train:precalculus:567,False,"75, 75, 30",3968,3966,166.71736076799993,61,3070,896,2,1,True,1,False,False
+math_train:precalculus:266,False,,4096,4095,169.65793417300006,62,3071,1024,1,0,True,0,True,True
+math_train:prealgebra:1183,False,,1128,1125,192.04520829800003,63,1116,9,3,3,False,3,False,False
+math_train:algebra:476,True,-1,2200,2197,173.1729015960002,64,1713,484,3,3,False,3,False,False
+math_train:algebra:973,False,,3355,3354,142.42457997299994,65,3071,283,1,0,True,0,False,False
+math_train:precalculus:445,False,,4096,4095,183.19222944600006,66,3071,1024,1,0,True,0,True,True
+math_train:precalculus:318,False,,4096,4095,183.19222944600006,67,3071,1024,1,0,True,0,True,True
+math_train:algebra:157,False,,1810,1807,160.02618986300013,68,1438,369,3,3,False,3,False,False
+math_train:counting_and_probability:459,True,\dfrac{11}{21},3090,3089,129.34621288300013,69,3071,18,1,0,True,0,False,False
+math_train:counting_and_probability:445,False,,3554,3553,159.22226656199973,70,3071,482,1,0,True,0,False,False
+math_train:precalculus:211,False,,4096,4095,181.65013961499972,71,3071,1024,1,0,True,0,True,True
+math_train:intermediate_algebra:227,True,x^2 + 4x + 1,1821,1818,141.31358445700016,72,1348,470,3,3,False,3,False,False
+math_train:precalculus:213,True,"\left( \dfrac{1}{4}, \dfrac{3}{4} \right)",3509,3506,149.83010625399993,73,2829,677,3,3,False,3,False,False
+math_train:precalculus:423,True,\begin{pmatrix} \dfrac{26}{29} \\ \dfrac{65}{29} \end{pmatrix},4079,4077,177.38914651700043,74,3070,1007,2,1,True,1,False,False
+math_train:algebra:1623,True,19,2361,2358,204.85561582300033,75,1726,632,3,3,False,3,False,False
+math_train:algebra:1686,True,64328,3135,3132,169.28670806399987,76,2315,817,3,3,False,3,False,False
+math_train:algebra:1629,True,30p\sqrt{p},3089,3085,136.41417590899982,77,3068,17,4,3,True,3,False,False
+math_train:algebra:1620,True,-\dfrac{1}{3},2212,2209,203.0930740670001,78,1910,299,3,3,False,3,False,False
+math_train:precalculus:141,True,\begin{pmatrix} -\frac{34}{53} \\ \frac{119}{53} \end{pmatrix},4004,4003,169.05781352700023,79,3071,932,1,0,True,0,False,False
+math_train:geometry:827,True,\dfrac{1}{3},3088,3087,128.80585483999994,80,3071,16,1,0,True,0,False,False
+math_train:algebra:272,True,\dfrac{73}{99},1247,1244,149.7704387470003,81,915,329,3,3,False,3,False,False
+math_train:prealgebra:114,True,\dfrac{1}{8},983,980,171.75081893399965,82,964,16,3,3,False,3,False,False
+math_train:intermediate_algebra:695,True,-2,3835,3834,159.39341059499975,83,3071,763,1,0,True,0,False,False
+math_train:number_theory:213,True,39,2301,2298,98.86032506300035,84,1485,813,3,3,False,3,False,False
+math_train:algebra:10,True,0,1370,1367,78.20030554799996,85,1056,311,3,3,False,3,False,False
+math_train:counting_and_probability:683,True,$\frac{1}{5}$<|im_end|>,3386,3385,144.3762724170001,86,3071,314,1,0,True,0,False,False
+math_train:number_theory:287,True,168,2079,2076,172.95936901200002,87,1677,399,3,3,False,3,False,False
+math_train:number_theory:312,True,78,1811,1808,184.38959392800052,88,1316,492,3,3,False,3,False,False
+math_train:geometry:604,False,,3785,3784,160.7701508720006,89,3071,713,1,0,True,0,False,False
+math_train:counting_and_probability:764,False,,3965,3964,166.32925595100005,90,3071,893,1,0,True,0,False,False
+math_train:algebra:1386,True,120,1155,1152,183.67709527199986,91,939,213,3,3,False,3,False,False
+math_train:counting_and_probability:187,True,544,1512,1509,191.40202546700039,92,1217,292,3,3,False,3,False,False
+math_train:geometry:230,False,,4096,4095,172.6935731049998,93,3071,1024,1,0,True,0,True,True
+math_train:number_theory:723,False,,4034,4033,180.3655990899997,94,3071,962,1,0,True,0,False,False
+math_train:geometry:514,False,,3764,3763,168.9349846289997,95,3071,692,1,0,True,0,False,False
+math_train:algebra:1246,False,,2408,2405,137.2849781140003,96,2119,286,3,3,False,3,False,False
+math_train:counting_and_probability:547,True,\dfrac{4}{15},3052,3049,152.9881237770005,97,2390,659,3,3,False,3,False,False
+math_train:prealgebra:1200,True,\dfrac{81}{\pi},2225,2222,98.58793923399935,98,1932,290,3,3,False,3,False,False
+math_train:algebra:130,True,194,1481,1478,99.33154247199946,99,1170,308,3,3,False,3,False,False
+math_train:intermediate_algebra:424,True,6,3710,3708,206.82799146900015,100,3070,638,2,1,True,1,False,False
+math_train:algebra:1604,True,"(-\infty, -8) \cup (-8, -2) \cup (-2, \infty)",3220,3217,242.480628153,101,2692,525,3,3,False,3,False,False
+math_train:precalculus:685,False,,3684,3683,155.5363079230001,102,3071,612,1,0,True,0,False,False
+math_train:algebra:710,False,,1567,1564,165.0124703370002,103,1556,8,3,3,False,3,False,False
+math_train:prealgebra:651,True,196,2372,2369,145.8360180689997,104,1983,386,3,3,False,3,False,False
+math_train:prealgebra:924,True,-8,2821,2818,142.5971491979999,105,2511,307,3,3,False,3,False,False
+math_train:precalculus:387,False,,3079,3078,132.29681602299934,106,3071,7,1,0,True,0,False,False
+math_train:precalculus:271,True,4,2818,2815,175.71335919800003,107,2223,592,3,3,False,3,False,False
+math_train:algebra:655,True,15,2040,2037,220.5275576260001,108,1827,210,3,3,False,3,False,False
+math_train:counting_and_probability:29,False,,4096,4095,171.84829705100037,109,3071,1024,1,0,True,0,True,True
+math_train:counting_and_probability:307,True,\dfrac{1}{2},3163,3160,206.24609226700068,110,2645,515,3,3,False,3,False,False
+math_train:intermediate_algebra:381,False,,4096,4095,178.07084835300066,111,3071,1024,1,0,True,0,True,True
+math_train:geometry:294,True,$2\sqrt{13}$<|im_end|>,3553,3552,159.80978583600063,112,3071,481,1,0,True,0,False,False
+math_train:algebra:753,False,,3497,3496,157.50930552700083,113,3071,425,1,0,True,0,False,False
+math_train:geometry:460,False,,4096,4095,180.4476206700001,114,3071,1024,1,0,True,0,True,True
+math_train:number_theory:422,False,,3079,3078,138.2558348299999,115,3071,7,1,0,True,0,False,False
+math_train:algebra:839,False,,1061,1058,107.58387563399992,116,1051,7,3,3,False,3,False,False
+math_train:geometry:773,True,100,3028,3025,133.77260614099941,117,2389,636,3,3,False,3,False,False
+math_train:prealgebra:779,False,,1322,1319,121.07599182499962,118,1311,8,3,3,False,3,False,False
+math_train:algebra:740,True,4,3100,3097,139.33160652699917,119,2646,451,3,3,False,3,False,False
+math_train:precalculus:690,True,2x - y + 2z - 18 = 0,2469,2466,140.01062536300014,120,1688,778,3,3,False,3,False,False
+math_train:prealgebra:594,True,396,2469,2466,124.69439560199953,121,2057,409,3,3,False,3,False,False
+math_train:algebra:314,True,100,1723,1720,136.2165127139997,122,1516,204,3,3,False,3,False,False
+math_train:intermediate_algebra:1126,False,,3480,3477,159.9086727140002,123,2698,779,3,3,False,3,False,False
+math_train:prealgebra:206,True,\dfrac{\pi}{4},2937,2934,137.8616678059998,124,2546,388,3,3,False,3,False,False
+math_train:algebra:13,False,,1999,1996,133.89365295400057,125,1703,293,3,3,False,3,False,False
+math_train:algebra:125,True,\dfrac{2\sqrt{35}}{35},2765,2762,182.40173925900035,126,2312,450,3,3,False,3,False,False
+math_train:geometry:326,False,,3670,3669,158.53639176900015,127,3071,598,1,0,True,0,False,False
+math_train:algebra:398,True,"(4, 25)",2798,2795,193.851274441,128,2085,710,3,3,False,3,False,False
+math_train:intermediate_algebra:60,True,"\left( \dfrac{4}{3}, 1 \right)",3678,3676,158.62876930600032,129,3070,606,2,1,True,1,False,False
+math_train:counting_and_probability:336,False,,3598,3597,159.97697886199967,130,3071,526,1,0,True,0,False,False
+math_train:geometry:267,False,,4096,4095,180.62054258300032,131,3071,1024,1,0,True,0,True,True
+math_train:geometry:206,False,,4096,4095,171.2870132959997,132,3071,1024,1,0,True,0,True,True
+math_train:precalculus:173,True,\dfrac{\pi}{2},2095,2092,214.66104585799985,133,1537,555,3,3,False,3,False,False
+math_train:number_theory:499,False,,2337,2334,189.70919966600013,134,1862,472,3,3,False,3,False,False
+math_train:geometry:155,True,\sqrt{2} + 1,3620,3619,153.72924610200062,135,3071,548,1,0,True,0,False,False
+math_train:prealgebra:257,False,,895,892,50.85188154400021,136,655,237,3,3,False,3,False,False
+math_train:algebra:440,True,-8,1198,1195,51.95635630700053,137,931,264,3,3,False,3,False,False
+math_train:algebra:1648,False,,960,957,153.61080306500116,138,948,9,3,3,False,3,False,False
+math_train:geometry:767,False,,3402,3401,141.75327827299952,139,3071,330,1,0,True,0,False,False
+math_train:algebra:1251,True,"(1, 7)",2447,2444,201.0437253279997,140,1891,553,3,3,False,3,False,False
+math_train:geometry:689,False,4,3924,3923,167.02920384299978,141,3071,852,1,0,True,0,False,False
+math_train:geometry:52,False,,4096,4095,183.60827976700057,142,3071,1024,1,0,True,0,True,True
+math_train:geometry:664,False,,4096,4095,183.60827976700057,143,3071,1024,1,0,True,0,True,True
+math_train:counting_and_probability:40,True,\dfrac{26}{27},1603,1600,123.58965055100089,144,1244,356,3,3,False,3,False,False
+math_train:number_theory:735,False,,2986,2983,127.62131131800015,145,2530,453,3,3,False,3,False,False
+math_train:algebra:548,False,,1491,1488,88.82691954000074,146,1032,456,3,3,False,3,False,False
+math_train:geometry:681,True,\dfrac{1}{2},2066,2063,89.73234769800001,147,1585,478,3,3,False,3,False,False
+math_train:algebra:159,True,72,2611,2608,217.4909409610009,148,2020,588,3,3,False,3,False,False
+math_train:precalculus:696,False,,4096,4095,174.1262489010005,149,3071,1024,1,0,True,0,True,True
+math_train:intermediate_algebra:670,False,,3081,3080,128.35218536799948,150,3071,9,1,0,True,0,False,False
+math_train:prealgebra:1091,False,,1397,1394,151.99098406700068,151,1185,209,3,3,False,3,False,False
+math_train:prealgebra:1186,False,,1725,1722,89.33114118400044,152,1515,207,3,3,False,3,False,False
+math_train:prealgebra:1196,False,,1718,1715,96.90379201399992,153,1323,392,3,3,False,3,False,False
+math_train:precalculus:363,True,-\dfrac{\sqrt{3}}{2},2918,2915,193.69871504299954,154,2449,466,3,3,False,3,False,False
+math_train:intermediate_algebra:1201,False,,3081,3080,130.57826054399993,155,3071,9,1,0,True,0,False,False
+math_train:geometry:229,False,,4096,4095,171.7084231509998,156,3071,1024,1,0,True,0,True,True
+math_train:algebra:1158,False,,1893,1890,201.47917696200057,157,1469,421,3,3,False,3,False,False
+math_train:precalculus:49,True,\frac{7}{25},3947,3946,172.99122014400018,158,3071,875,1,0,True,0,False,False
+math_train:geometry:341,True,\dfrac{98}{5},3324,3321,188.41229420699892,159,3069,252,3,2,True,2,False,False
+math_train:counting_and_probability:34,False,,3523,3522,157.7449946710003,160,3071,451,1,0,True,0,False,False
+math_train:prealgebra:500,False,,4096,4095,181.40273242700096,161,3071,1024,1,0,True,0,True,True
+math_train:counting_and_probability:117,False,,1205,1202,155.8870584010001,162,951,251,3,3,False,3,False,False
+math_train:intermediate_algebra:732,True,\sqrt{3},3085,3084,128.2490579559999,163,3071,13,1,0,True,0,False,False
+math_train:counting_and_probability:596,False,,1204,1201,155.0909017799986,164,905,296,3,3,False,3,False,False
+math_train:intermediate_algebra:828,True,3,3222,3221,134.4918110139988,165,3071,150,1,0,True,0,False,False
+math_train:number_theory:352,True,9,3991,3990,170.6849679629995,166,3071,919,1,0,True,0,False,False
+math_train:prealgebra:840,True,36,2463,2460,200.90563555399967,167,1904,556,3,3,False,3,False,False
+math_train:prealgebra:714,True,21,3202,3199,217.0976936269999,168,2588,611,3,3,False,3,False,False
+math_train:geometry:424,True,320,3803,3802,163.6027102499993,169,3071,731,1,0,True,0,False,False
+math_train:algebra:580,False,,1551,1548,75.78350514900012,170,1286,262,3,3,False,3,False,False
+math_train:geometry:679,False,,1504,1501,77.61312925799939,171,1195,306,3,3,False,3,False,False
+math_train:geometry:639,True,4\sqrt{2},2611,2608,134.2642070820002,172,2056,552,3,3,False,3,False,False
+math_train:prealgebra:824,False,,2782,2779,129.0532165429995,173,2354,425,3,3,False,3,False,False
+math_train:counting_and_probability:393,False,,4096,4095,170.75967215999844,174,3071,1024,1,0,True,0,True,True
+math_train:geometry:260,True,12\pi,2071,2068,218.14471115999913,175,1703,365,3,3,False,3,False,False
+math_train:prealgebra:892,False,,3080,3079,129.5430833650007,176,3071,8,1,0,True,0,False,False
+math_train:counting_and_probability:310,True,\dfrac{73}{153},1807,1804,154.81380934200024,177,1433,371,3,3,False,3,False,False
+math_train:intermediate_algebra:1258,False,,4096,4095,182.6817117269984,178,3071,1024,1,0,True,0,True,True
+math_train:intermediate_algebra:1232,False,,4096,4095,182.6817117269984,179,3071,1024,1,0,True,0,True,True
+math_train:geometry:148,True,36,3206,3203,215.96094267199987,180,2797,406,3,3,False,3,False,False
+math_train:counting_and_probability:96,True,\frac{9}{35},3994,3993,172.12554943599935,181,3071,922,1,0,True,0,False,False
+math_train:prealgebra:991,True,2,2746,2743,196.34682730799977,182,2273,470,3,3,False,3,False,False
+math_train:number_theory:301,True,27,3648,3646,155.7364914990012,183,3070,576,2,1,True,1,False,False
+math_train:intermediate_algebra:1044,False,,4096,4095,172.945584608,184,3071,1024,1,0,True,0,True,True
+math_train:precalculus:348,True,3,1969,1966,205.4208120430012,185,1370,596,3,3,False,3,False,False
+math_train:intermediate_algebra:157,True,"\left[ -\frac{1}{8}, \frac{9}{8} \right]",4047,4044,174.55032558499988,186,3069,975,3,2,True,2,False,False
+math_train:algebra:554,True,\dfrac{61}{243},2709,2706,198.34479770000144,187,2129,577,3,3,False,3,False,False
+math_train:counting_and_probability:566,True,\dfrac{9}{2},2159,2156,213.19319484100015,188,1834,322,3,3,False,3,False,False
+math_train:number_theory:77,False,,4096,4093,199.95826893400044,189,3069,1024,3,2,True,2,True,True
+math_train:intermediate_algebra:380,True,\frac{16}{5},3908,3907,174.996681128001,190,3071,836,1,0,True,0,False,False
+math_train:precalculus:549,False,,4096,4095,182.86512975300138,191,3071,1024,1,0,True,0,True,True
+math_train:algebra:142,True,"[1, \infty)",2421,2418,122.66816952199952,192,2076,342,3,3,False,3,False,False
+math_train:prealgebra:842,True,168,2436,2433,124.21179670399943,193,2054,379,3,3,False,3,False,False
+math_train:algebra:664,False,,3079,3078,137.99838600399926,194,3071,7,1,0,True,0,False,False
+math_train:counting_and_probability:39,False,,4096,4095,180.37415775499903,195,3071,1024,1,0,True,0,True,True
+math_train:algebra:1088,False,,1291,1288,75.71144186399943,196,1065,223,3,3,False,3,False,False
+math_train:counting_and_probability:455,True,6,2008,2005,87.48024781999993,197,1494,511,3,3,False,3,False,False
+math_train:prealgebra:920,True,100,3421,3420,143.85242793399993,198,3071,349,1,0,True,0,False,False
+math_train:precalculus:376,True,\begin{pmatrix} 6 \\ -33 \end{pmatrix},2596,2593,201.91620516299918,199,2213,380,3,3,False,3,False,False
+math_train:algebra:1422,True,6,2488,2485,234.14654168499874,200,2114,371,3,3,False,3,False,False
+math_train:precalculus:88,False,,4096,4095,170.58299322099992,201,3071,1024,1,0,True,0,True,True
+math_train:counting_and_probability:179,False,,3079,3078,128.87490623000002,202,3071,7,1,0,True,0,False,False
+math_train:number_theory:154,False,,1660,1657,168.80166408899998,203,1218,439,3,3,False,3,False,False
+math_train:intermediate_algebra:858,False,,3129,3126,221.50798243400004,204,2474,652,3,3,False,3,False,False
+math_train:geometry:562,False,,3882,3881,165.52516293600002,205,3071,810,1,0,True,0,False,False
+math_train:number_theory:781,True,125000,2828,2825,214.68042379500002,206,2432,393,3,3,False,3,False,False
+math_train:precalculus:169,False,,4096,4095,174.91798641499997,207,3071,1024,1,0,True,0,True,True
+math_train:algebra:1712,False,,1160,1157,60.09743637500003,208,1144,13,3,3,False,3,False,False
+math_train:number_theory:223,False,,1256,1253,59.893534864,209,1245,8,3,3,False,3,False,False
+math_train:algebra:1402,True,-3,3082,3080,139.75698810199992,210,3070,10,2,1,True,1,False,False
+math_train:number_theory:802,True,73,3743,3740,192.76104256600001,211,2832,908,3,3,False,3,False,False
+math_train:intermediate_algebra:954,True,31,3795,3792,223.04009644899998,212,3013,779,3,3,False,3,False,False
+math_train:precalculus:380,False,,4096,4095,178.00247613500005,213,3071,1024,1,0,True,0,True,True
+math_train:counting_and_probability:678,True,\dfrac{125}{216},3393,3390,184.96310371599998,214,3001,389,3,3,False,3,False,False
+math_train:counting_and_probability:70,True,200,3623,3619,191.7127660179999,215,3068,551,4,3,True,3,False,False
+math_train:prealgebra:428,True,5,2472,2469,146.12530169399997,216,2126,343,3,3,False,3,False,False
+math_train:number_theory:816,False,,3345,3342,146.67224442199995,217,2987,355,3,3,False,3,False,False
+math_train:geometry:858,True,\dfrac{2\sqrt{3}}{3},3215,3214,141.37104443399994,218,3071,143,1,0,True,0,False,False
+math_train:intermediate_algebra:677,True,-\dfrac{45}{2},3120,3117,167.31008043399993,219,2636,481,3,3,False,3,False,False
+math_train:prealgebra:880,True,105,1170,1167,144.09603360300025,220,877,290,3,3,False,3,False,False
+math_train:counting_and_probability:747,True,\dfrac{25}{102},3090,3086,132.76581798200004,221,3068,18,4,3,True,3,False,False
+math_train:prealgebra:95,False,,1988,1985,171.44161361100032,222,1594,391,3,3,False,3,False,False
+math_train:prealgebra:1104,True,6,3527,3524,155.16960472900018,223,3069,455,3,2,True,2,False,False
+math_train:algebra:555,False,,1239,1236,183.13050754000005,224,1228,8,3,3,False,3,False,False
+math_train:intermediate_algebra:442,False,,4096,4095,173.95374963500035,225,3071,1024,1,0,True,0,True,True
+math_train:intermediate_algebra:685,True,-17,2025,2022,135.4546746840001,226,1531,491,3,3,False,3,False,False
+math_train:algebra:570,False,,2858,2855,132.68681855000023,227,2431,424,3,3,False,3,False,False
+math_train:counting_and_probability:656,False,,3079,3078,131.0402483490002,228,3071,7,1,0,True,0,False,False
+math_train:prealgebra:706,True,37,1830,1827,158.20753670900012,229,1578,249,3,3,False,3,False,False
+math_train:counting_and_probability:118,False,,985,982,144.56232005499987,230,973,9,3,3,False,3,False,False
+math_train:intermediate_algebra:1100,True,1 - 2x,3259,3258,136.00510349199976,231,3071,187,1,0,True,0,False,False
+math_train:intermediate_algebra:786,False,,3080,3079,129.33514796200006,232,3071,8,1,0,True,0,False,False
+math_train:intermediate_algebra:287,True,"(1, 3)",1516,1513,156.94896941599973,233,1148,365,3,3,False,3,False,False
+math_train:geometry:212,True,45\pi,3380,3377,186.42374537499973,234,3001,376,3,3,False,3,False,False
+math_train:intermediate_algebra:269,False,,3238,3237,141.4267899299998,235,3071,166,1,0,True,0,False,False
+math_train:number_theory:48,False,,3498,3495,147.44910726999979,236,2994,501,3,3,False,3,False,False
+math_train:number_theory:295,False,,1022,1019,127.08835273999966,237,1009,10,3,3,False,3,False,False
+math_train:algebra:1723,True,-1992,1960,1957,181.26489795499992,238,1486,471,3,3,False,3,False,False
+math_train:intermediate_algebra:878,True,\dfrac{1}{27},3739,3737,158.70192265100013,239,3070,667,2,1,True,1,False,False
+math_train:prealgebra:600,False,,2462,2459,121.24725484800001,240,1990,469,3,3,False,3,False,False
+math_train:counting_and_probability:199,False,,1722,1719,110.80174487600016,241,1505,214,3,3,False,3,False,False

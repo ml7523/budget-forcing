@@ -1,0 +1,26 @@
+{
+  "format_version": "shared-original-problem-baseline-v1",
+  "model": "Qwen/Qwen3-14B",
+  "model_revision": "40c069824f4251a91eefaf281ebe4c544efd3e18",
+  "dtype": "bfloat16",
+  "quantization": "none",
+  "enable_thinking": true,
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "input": "original question; empty reasoning prefix; historical cost=0",
+  "budgets": [
+    1024,
+    2048,
+    4096
+  ],
+  "sc_num_samples": 2,
+  "sc_budget_rule": "each sample cap = total budget / N; no redistribution of unused tokens",
+  "seed": 42,
+  "problem_seed_rule": "(42 + position in problems.jsonl) % 2**32",
+  "prompt_sha256": "e4a2d7a99940ae29e7e801f03c455946eac5c77689e745ab0631130aa72ffaa4",
+  "gold_rule": "last_boxed + clean_dev_gold from the reference implementation",
+  "evaluator": "shared project math500-v5-wrapped-labels; mathematical-equivalence voting",
+  "hardware_and_environment": "must match across methods for latency comparison; freeze after GPU pilot",
+  "holdout_rule": "exclude these 200 UIDs/texts from Adaptive/controller fitting and tuning; confirm with owners"
+}

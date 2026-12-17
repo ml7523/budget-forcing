@@ -1,0 +1,40 @@
+{
+  "status": "passed",
+  "operation": "parse and align existing problems; no resampling or inference",
+  "problems": 200,
+  "new_states": 0,
+  "reference_states_validated": 657,
+  "problem_keys": [
+    "uid",
+    "question",
+    "gold",
+    "source",
+    "index",
+    "source_id",
+    "level",
+    "subject"
+  ],
+  "nogold_keys": [
+    "uid",
+    "question"
+  ],
+  "all_problem_values_and_order_preserved": true,
+  "source_already_matches_reference_problem_schema": true,
+  "source_manifest_files_verified": 14,
+  "reference_manifest_files_verified": 3,
+  "source_archive_sha256": "47f455edd9253261a66a2a348b774655658fdfc0d243fb1b67f0bd3aee8602f7",
+  "reference_archive_sha256": "cbf6f1615ca2b5bd8b71b71cbbdafc845c23d5565781916627723a5c55d1057c",
+  "overlap_reference_uids": 0,
+  "overlap_reference_normalized_questions": 0,
+  "overlap_math500_normalized_questions": 0,
+  "prompt_records_validated_and_preserved": 200,
+  "prompt_template_sha256": "e4a2d7a99940ae29e7e801f03c455946eac5c77689e745ab0631130aa72ffaa4",
+  "selection_seed_from_source": 20261212,
+  "baseline_seed_from_source": 42,
+  "not_repeated": {
+    "tokenizer_rendering": "Preserved supplied exact prompt_ids; pinned tokenizer not installed locally.",
+    "gold_reextraction": "Preserved supplied gold; pinned train source/solutions not provided locally.",
+    "history1900_and_pilot3_exclusions": "Source audit preserved as provenance; those datasets not supplied."
+  },
+  "states_note": "No gen_ids/trajectories in train200 input. Intermediate states cannot be derived by parsing problems."
+}

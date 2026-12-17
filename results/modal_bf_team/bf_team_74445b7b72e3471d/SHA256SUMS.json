@@ -1,0 +1,16 @@
+{
+  "batch_timings.json": "dff048fa84ca2bff3c7aabb48942e51c8d361d598fe14f72aba7236175548fd6",
+  "manifest.json": "4e8bf3830876a0ce18e57f2db47fe5955b83b87e42e49e4263c8786e78a909d2",
+  "problems.jsonl": "93ccefbbd40254a6b74dc348aa57661d4ad8e77416b73ce7be8ef517c5f79b0c",
+  "problems_nogold.jsonl": "266dd1132299b1a8eecdba20397fcfa92611963d1ad163cd612189588969cb3d",
+  "progress.json": "33e0e64f1287aee24c24a6a12556b3c392ed883994722431b89ebd8b681786ad",
+  "prompt.txt": "e4a2d7a99940ae29e7e801f03c455946eac5c77689e745ab0631130aa72ffaa4",
+  "prompts_nogold.jsonl": "80d854503a249c8f9c9f7a22a2ad0250545760cf155bc3ba0a3ba5b391a9295f",
+  "protocol.json": "3c5394089fdfac407b51c81f5aae94d874ac5802690d5e278266f4a329e49881",
+  "results.csv": "d55e2407e7356a820d9067901474d36e114e5f62617b6aab472dc5a39a189e6f",
+  "results.jsonl": "18ed5b1b42e8b6720fb0dd988cd3b42561ad4c03247438fb7eb9f7e1dfda61c4",
+  "runtime.json": "0944e8b3633a0755e8c70aff9b5328f6c97bdef43c3f6f274b74f43667779349",
+  "selection.json": "73fbffea51679177ce14fa9aa7fd5865f2b0adbb1bc3970530c0af10ae2969b0",
+  "summary.json": "6eb79f1ad58d74076d8a2fb1ec43dfa0bcde727b460036c2db7da6d5b3fd859b",
+  "uids.txt": "9036fbd8fdb655fed56b8b5937e9b8888a4adfaf3b2acd13842f37c4330743c5"
+}

@@ -1,0 +1,2066 @@
+[
+  {
+    "batch_first_position": 0,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:127",
+      "math_train:geometry:868"
+    ],
+    "engine_wall_seconds": 33.847511368999996
+  },
+  {
+    "batch_first_position": 0,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:127",
+      "math_train:geometry:868"
+    ],
+    "engine_wall_seconds": 11.331160009000001
+  },
+  {
+    "batch_first_position": 2,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:320",
+      "math_train:prealgebra:5"
+    ],
+    "engine_wall_seconds": 33.75527339600001
+  },
+  {
+    "batch_first_position": 2,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:320",
+      "math_train:prealgebra:5"
+    ],
+    "engine_wall_seconds": 11.004185367999995
+  },
+  {
+    "batch_first_position": 4,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:403",
+      "math_train:prealgebra:1023"
+    ],
+    "engine_wall_seconds": 33.77639221199999
+  },
+  {
+    "batch_first_position": 4,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:403",
+      "math_train:prealgebra:1023"
+    ],
+    "engine_wall_seconds": 11.366709687999986
+  },
+  {
+    "batch_first_position": 6,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1105",
+      "math_train:prealgebra:796"
+    ],
+    "engine_wall_seconds": 33.77835872900002
+  },
+  {
+    "batch_first_position": 6,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1105",
+      "math_train:prealgebra:796"
+    ],
+    "engine_wall_seconds": 11.496175727999997
+  },
+  {
+    "batch_first_position": 8,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:159",
+      "math_train:algebra:853"
+    ],
+    "engine_wall_seconds": 34.170293254
+  },
+  {
+    "batch_first_position": 8,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:159",
+      "math_train:algebra:853"
+    ],
+    "engine_wall_seconds": 11.10477918700002
+  },
+  {
+    "batch_first_position": 10,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:825",
+      "math_train:prealgebra:756"
+    ],
+    "engine_wall_seconds": 34.17509198399995
+  },
+  {
+    "batch_first_position": 10,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:825",
+      "math_train:prealgebra:756"
+    ],
+    "engine_wall_seconds": 10.661993144999997
+  },
+  {
+    "batch_first_position": 12,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:547",
+      "math_train:algebra:293"
+    ],
+    "engine_wall_seconds": 34.19276273699995
+  },
+  {
+    "batch_first_position": 12,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:547",
+      "math_train:algebra:293"
+    ],
+    "engine_wall_seconds": 11.526838398999985
+  },
+  {
+    "batch_first_position": 14,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:831",
+      "math_train:counting_and_probability:688"
+    ],
+    "engine_wall_seconds": 34.17204618300002
+  },
+  {
+    "batch_first_position": 14,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:831",
+      "math_train:counting_and_probability:688"
+    ],
+    "engine_wall_seconds": 10.673083008000049
+  },
+  {
+    "batch_first_position": 16,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:439",
+      "math_train:counting_and_probability:54"
+    ],
+    "engine_wall_seconds": 34.04159252400001
+  },
+  {
+    "batch_first_position": 16,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:439",
+      "math_train:counting_and_probability:54"
+    ],
+    "engine_wall_seconds": 11.48496478200002
+  },
+  {
+    "batch_first_position": 18,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:338",
+      "math_train:precalculus:567"
+    ],
+    "engine_wall_seconds": 34.129997425
+  },
+  {
+    "batch_first_position": 18,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:338",
+      "math_train:precalculus:567"
+    ],
+    "engine_wall_seconds": 10.950431949999995
+  },
+  {
+    "batch_first_position": 20,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:266",
+      "math_train:prealgebra:1183"
+    ],
+    "engine_wall_seconds": 33.142279403999964
+  },
+  {
+    "batch_first_position": 20,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:266",
+      "math_train:prealgebra:1183"
+    ],
+    "engine_wall_seconds": 11.197428816999945
+  },
+  {
+    "batch_first_position": 20,
+    "round": 2,
+    "uids": [
+      "math_train:prealgebra:1183"
+    ],
+    "engine_wall_seconds": 5.900844307000057
+  },
+  {
+    "batch_first_position": 20,
+    "round": 3,
+    "uids": [
+      "math_train:prealgebra:1183"
+    ],
+    "engine_wall_seconds": 7.110429673999988
+  },
+  {
+    "batch_first_position": 22,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:476",
+      "math_train:algebra:973"
+    ],
+    "engine_wall_seconds": 34.220557227000086
+  },
+  {
+    "batch_first_position": 22,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:476",
+      "math_train:algebra:973"
+    ],
+    "engine_wall_seconds": 11.350039495000033
+  },
+  {
+    "batch_first_position": 24,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:445",
+      "math_train:precalculus:318"
+    ],
+    "engine_wall_seconds": 34.259449570000015
+  },
+  {
+    "batch_first_position": 24,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:445",
+      "math_train:precalculus:318"
+    ],
+    "engine_wall_seconds": 11.496681393000017
+  },
+  {
+    "batch_first_position": 26,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:157",
+      "math_train:counting_and_probability:459"
+    ],
+    "engine_wall_seconds": 34.13728838700001
+  },
+  {
+    "batch_first_position": 26,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:157",
+      "math_train:counting_and_probability:459"
+    ],
+    "engine_wall_seconds": 11.285764399000072
+  },
+  {
+    "batch_first_position": 28,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:445",
+      "math_train:precalculus:211"
+    ],
+    "engine_wall_seconds": 34.143779193
+  },
+  {
+    "batch_first_position": 28,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:445",
+      "math_train:precalculus:211"
+    ],
+    "engine_wall_seconds": 11.477746079999974
+  },
+  {
+    "batch_first_position": 30,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:227",
+      "math_train:precalculus:213"
+    ],
+    "engine_wall_seconds": 34.15538050000009
+  },
+  {
+    "batch_first_position": 30,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:227",
+      "math_train:precalculus:213"
+    ],
+    "engine_wall_seconds": 10.654214176000096
+  },
+  {
+    "batch_first_position": 32,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:423",
+      "math_train:algebra:1623"
+    ],
+    "engine_wall_seconds": 34.17435203399998
+  },
+  {
+    "batch_first_position": 32,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:423",
+      "math_train:algebra:1623"
+    ],
+    "engine_wall_seconds": 11.477270075999968
+  },
+  {
+    "batch_first_position": 34,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1686",
+      "math_train:algebra:1629"
+    ],
+    "engine_wall_seconds": 34.16860506199998
+  },
+  {
+    "batch_first_position": 34,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1686",
+      "math_train:algebra:1629"
+    ],
+    "engine_wall_seconds": 11.065709980000065
+  },
+  {
+    "batch_first_position": 36,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1620",
+      "math_train:precalculus:141"
+    ],
+    "engine_wall_seconds": 34.08899930899997
+  },
+  {
+    "batch_first_position": 36,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1620",
+      "math_train:precalculus:141"
+    ],
+    "engine_wall_seconds": 11.366523669000003
+  },
+  {
+    "batch_first_position": 38,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:827",
+      "math_train:algebra:272"
+    ],
+    "engine_wall_seconds": 34.03944829799991
+  },
+  {
+    "batch_first_position": 38,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:827",
+      "math_train:algebra:272"
+    ],
+    "engine_wall_seconds": 10.800686231999975
+  },
+  {
+    "batch_first_position": 38,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:272"
+    ],
+    "engine_wall_seconds": 10.578872148999949
+  },
+  {
+    "batch_first_position": 40,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:114",
+      "math_train:intermediate_algebra:695"
+    ],
+    "engine_wall_seconds": 33.10181540399992
+  },
+  {
+    "batch_first_position": 40,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:114",
+      "math_train:intermediate_algebra:695"
+    ],
+    "engine_wall_seconds": 11.402952254999946
+  },
+  {
+    "batch_first_position": 40,
+    "round": 2,
+    "uids": [
+      "math_train:prealgebra:114"
+    ],
+    "engine_wall_seconds": 3.59726601400007
+  },
+  {
+    "batch_first_position": 40,
+    "round": 3,
+    "uids": [
+      "math_train:prealgebra:114"
+    ],
+    "engine_wall_seconds": 6.512868725000089
+  },
+  {
+    "batch_first_position": 42,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:213",
+      "math_train:algebra:10"
+    ],
+    "engine_wall_seconds": 34.17011871
+  },
+  {
+    "batch_first_position": 42,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:213",
+      "math_train:algebra:10"
+    ],
+    "engine_wall_seconds": 10.955336361000036
+  },
+  {
+    "batch_first_position": 44,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:683",
+      "math_train:number_theory:287"
+    ],
+    "engine_wall_seconds": 34.17335035399992
+  },
+  {
+    "batch_first_position": 44,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:683",
+      "math_train:number_theory:287"
+    ],
+    "engine_wall_seconds": 11.128613293999933
+  },
+  {
+    "batch_first_position": 46,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:312",
+      "math_train:geometry:604"
+    ],
+    "engine_wall_seconds": 34.208545738999874
+  },
+  {
+    "batch_first_position": 46,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:312",
+      "math_train:geometry:604"
+    ],
+    "engine_wall_seconds": 11.48854360900009
+  },
+  {
+    "batch_first_position": 48,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:764",
+      "math_train:algebra:1386"
+    ],
+    "engine_wall_seconds": 33.675101036000115
+  },
+  {
+    "batch_first_position": 48,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:764",
+      "math_train:algebra:1386"
+    ],
+    "engine_wall_seconds": 10.979665494000074
+  },
+  {
+    "batch_first_position": 48,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:1386"
+    ],
+    "engine_wall_seconds": 1.4085772169999018
+  },
+  {
+    "batch_first_position": 48,
+    "round": 3,
+    "uids": [
+      "math_train:algebra:1386"
+    ],
+    "engine_wall_seconds": 8.818619739000042
+  },
+  {
+    "batch_first_position": 50,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:187",
+      "math_train:geometry:230"
+    ],
+    "engine_wall_seconds": 34.23568577700007
+  },
+  {
+    "batch_first_position": 50,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:187",
+      "math_train:geometry:230"
+    ],
+    "engine_wall_seconds": 11.49910359400019
+  },
+  {
+    "batch_first_position": 52,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:723",
+      "math_train:geometry:514"
+    ],
+    "engine_wall_seconds": 34.262247232999925
+  },
+  {
+    "batch_first_position": 52,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:723",
+      "math_train:geometry:514"
+    ],
+    "engine_wall_seconds": 11.488862375000053
+  },
+  {
+    "batch_first_position": 54,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1246",
+      "math_train:counting_and_probability:547"
+    ],
+    "engine_wall_seconds": 34.133408460000055
+  },
+  {
+    "batch_first_position": 54,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1246",
+      "math_train:counting_and_probability:547"
+    ],
+    "engine_wall_seconds": 11.491563198999984
+  },
+  {
+    "batch_first_position": 56,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:1200",
+      "math_train:algebra:130"
+    ],
+    "engine_wall_seconds": 34.12289395100015
+  },
+  {
+    "batch_first_position": 56,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:1200",
+      "math_train:algebra:130"
+    ],
+    "engine_wall_seconds": 6.609653937999838
+  },
+  {
+    "batch_first_position": 58,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:424",
+      "math_train:algebra:1604"
+    ],
+    "engine_wall_seconds": 34.21409982399996
+  },
+  {
+    "batch_first_position": 58,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:424",
+      "math_train:algebra:1604"
+    ],
+    "engine_wall_seconds": 10.697462822000034
+  },
+  {
+    "batch_first_position": 60,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:685",
+      "math_train:algebra:710"
+    ],
+    "engine_wall_seconds": 34.18117148900001
+  },
+  {
+    "batch_first_position": 60,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:685",
+      "math_train:algebra:710"
+    ],
+    "engine_wall_seconds": 10.624702570999943
+  },
+  {
+    "batch_first_position": 62,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:651",
+      "math_train:prealgebra:924"
+    ],
+    "engine_wall_seconds": 34.163205095999956
+  },
+  {
+    "batch_first_position": 62,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:651",
+      "math_train:prealgebra:924"
+    ],
+    "engine_wall_seconds": 10.65649765000012
+  },
+  {
+    "batch_first_position": 64,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:387",
+      "math_train:precalculus:271"
+    ],
+    "engine_wall_seconds": 34.165262539000196
+  },
+  {
+    "batch_first_position": 64,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:387",
+      "math_train:precalculus:271"
+    ],
+    "engine_wall_seconds": 10.616162428999814
+  },
+  {
+    "batch_first_position": 66,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:655",
+      "math_train:counting_and_probability:29"
+    ],
+    "engine_wall_seconds": 34.006551014000024
+  },
+  {
+    "batch_first_position": 66,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:655",
+      "math_train:counting_and_probability:29"
+    ],
+    "engine_wall_seconds": 10.83010220899996
+  },
+  {
+    "batch_first_position": 66,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:655"
+    ],
+    "engine_wall_seconds": 10.598278348000122
+  },
+  {
+    "batch_first_position": 68,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:307",
+      "math_train:intermediate_algebra:381"
+    ],
+    "engine_wall_seconds": 34.16433658400001
+  },
+  {
+    "batch_first_position": 68,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:307",
+      "math_train:intermediate_algebra:381"
+    ],
+    "engine_wall_seconds": 11.515602725000008
+  },
+  {
+    "batch_first_position": 70,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:294",
+      "math_train:algebra:753"
+    ],
+    "engine_wall_seconds": 34.17117890899999
+  },
+  {
+    "batch_first_position": 70,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:294",
+      "math_train:algebra:753"
+    ],
+    "engine_wall_seconds": 11.524983023999994
+  },
+  {
+    "batch_first_position": 72,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:460",
+      "math_train:number_theory:422"
+    ],
+    "engine_wall_seconds": 34.256508537999935
+  },
+  {
+    "batch_first_position": 72,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:460",
+      "math_train:number_theory:422"
+    ],
+    "engine_wall_seconds": 11.494679691000101
+  },
+  {
+    "batch_first_position": 74,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:839",
+      "math_train:geometry:773"
+    ],
+    "engine_wall_seconds": 33.828849323999975
+  },
+  {
+    "batch_first_position": 74,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:839",
+      "math_train:geometry:773"
+    ],
+    "engine_wall_seconds": 10.87907343500001
+  },
+  {
+    "batch_first_position": 74,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:839"
+    ],
+    "engine_wall_seconds": 1.69995880700003
+  },
+  {
+    "batch_first_position": 74,
+    "round": 3,
+    "uids": [
+      "math_train:algebra:839"
+    ],
+    "engine_wall_seconds": 7.3343540470000335
+  },
+  {
+    "batch_first_position": 76,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:779",
+      "math_train:algebra:740"
+    ],
+    "engine_wall_seconds": 33.65877737000005
+  },
+  {
+    "batch_first_position": 76,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:779",
+      "math_train:algebra:740"
+    ],
+    "engine_wall_seconds": 3.167283342000019
+  },
+  {
+    "batch_first_position": 76,
+    "round": 2,
+    "uids": [
+      "math_train:prealgebra:779"
+    ],
+    "engine_wall_seconds": 3.2317656489999536
+  },
+  {
+    "batch_first_position": 76,
+    "round": 3,
+    "uids": [
+      "math_train:prealgebra:779"
+    ],
+    "engine_wall_seconds": 4.060793284000056
+  },
+  {
+    "batch_first_position": 78,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:690",
+      "math_train:prealgebra:594"
+    ],
+    "engine_wall_seconds": 34.238894630999994
+  },
+  {
+    "batch_first_position": 78,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:690",
+      "math_train:prealgebra:594"
+    ],
+    "engine_wall_seconds": 11.520795909000071
+  },
+  {
+    "batch_first_position": 80,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:314",
+      "math_train:intermediate_algebra:1126"
+    ],
+    "engine_wall_seconds": 34.168929113000104
+  },
+  {
+    "batch_first_position": 80,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:314",
+      "math_train:intermediate_algebra:1126"
+    ],
+    "engine_wall_seconds": 10.667095323000012
+  },
+  {
+    "batch_first_position": 82,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:206",
+      "math_train:algebra:13"
+    ],
+    "engine_wall_seconds": 33.665086874999815
+  },
+  {
+    "batch_first_position": 82,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:206",
+      "math_train:algebra:13"
+    ],
+    "engine_wall_seconds": 11.039265463999982
+  },
+  {
+    "batch_first_position": 82,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:13"
+    ],
+    "engine_wall_seconds": 0.7495987040001637
+  },
+  {
+    "batch_first_position": 82,
+    "round": 3,
+    "uids": [
+      "math_train:algebra:13"
+    ],
+    "engine_wall_seconds": 10.593823147999956
+  },
+  {
+    "batch_first_position": 84,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:125",
+      "math_train:geometry:326"
+    ],
+    "engine_wall_seconds": 34.18338059100006
+  },
+  {
+    "batch_first_position": 84,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:125",
+      "math_train:geometry:326"
+    ],
+    "engine_wall_seconds": 11.060343981999722
+  },
+  {
+    "batch_first_position": 86,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:398",
+      "math_train:intermediate_algebra:60"
+    ],
+    "engine_wall_seconds": 34.196817680000095
+  },
+  {
+    "batch_first_position": 86,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:398",
+      "math_train:intermediate_algebra:60"
+    ],
+    "engine_wall_seconds": 10.641188307999982
+  },
+  {
+    "batch_first_position": 88,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:336",
+      "math_train:geometry:267"
+    ],
+    "engine_wall_seconds": 34.19765680399996
+  },
+  {
+    "batch_first_position": 88,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:336",
+      "math_train:geometry:267"
+    ],
+    "engine_wall_seconds": 11.481667349999952
+  },
+  {
+    "batch_first_position": 90,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:206",
+      "math_train:precalculus:173"
+    ],
+    "engine_wall_seconds": 34.22855668700004
+  },
+  {
+    "batch_first_position": 90,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:206",
+      "math_train:precalculus:173"
+    ],
+    "engine_wall_seconds": 11.026944276999984
+  },
+  {
+    "batch_first_position": 92,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:499",
+      "math_train:geometry:155"
+    ],
+    "engine_wall_seconds": 34.24967589200014
+  },
+  {
+    "batch_first_position": 92,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:499",
+      "math_train:geometry:155"
+    ],
+    "engine_wall_seconds": 11.53305583800011
+  },
+  {
+    "batch_first_position": 94,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:257",
+      "math_train:algebra:440"
+    ],
+    "engine_wall_seconds": 33.05601670000033
+  },
+  {
+    "batch_first_position": 94,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:257",
+      "math_train:algebra:440"
+    ],
+    "engine_wall_seconds": 10.792960850999862
+  },
+  {
+    "batch_first_position": 94,
+    "round": 2,
+    "uids": [
+      "math_train:prealgebra:257"
+    ],
+    "engine_wall_seconds": 5.44971345499971
+  },
+  {
+    "batch_first_position": 94,
+    "round": 3,
+    "uids": [
+      "math_train:prealgebra:257"
+    ],
+    "engine_wall_seconds": 4.382475342999896
+  },
+  {
+    "batch_first_position": 94,
+    "round": 4,
+    "uids": [
+      "math_train:prealgebra:257"
+    ],
+    "engine_wall_seconds": 9.397982372000115
+  },
+  {
+    "batch_first_position": 96,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1648",
+      "math_train:geometry:767"
+    ],
+    "engine_wall_seconds": 33.45017871999971
+  },
+  {
+    "batch_first_position": 96,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1648",
+      "math_train:geometry:767"
+    ],
+    "engine_wall_seconds": 11.048035779999736
+  },
+  {
+    "batch_first_position": 96,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:1648"
+    ],
+    "engine_wall_seconds": 2.23546885199994
+  },
+  {
+    "batch_first_position": 96,
+    "round": 3,
+    "uids": [
+      "math_train:algebra:1648"
+    ],
+    "engine_wall_seconds": 1.8683881019996988
+  },
+  {
+    "batch_first_position": 96,
+    "round": 4,
+    "uids": [
+      "math_train:algebra:1648"
+    ],
+    "engine_wall_seconds": 9.077992468000048
+  },
+  {
+    "batch_first_position": 98,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1251",
+      "math_train:geometry:689"
+    ],
+    "engine_wall_seconds": 34.30329793100009
+  },
+  {
+    "batch_first_position": 98,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1251",
+      "math_train:geometry:689"
+    ],
+    "engine_wall_seconds": 11.044659070999842
+  },
+  {
+    "batch_first_position": 100,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:52",
+      "math_train:geometry:664"
+    ],
+    "engine_wall_seconds": 34.30919386400001
+  },
+  {
+    "batch_first_position": 100,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:52",
+      "math_train:geometry:664"
+    ],
+    "engine_wall_seconds": 11.503624054000284
+  },
+  {
+    "batch_first_position": 102,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:40",
+      "math_train:number_theory:735"
+    ],
+    "engine_wall_seconds": 34.17622774399979
+  },
+  {
+    "batch_first_position": 102,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:40",
+      "math_train:number_theory:735"
+    ],
+    "engine_wall_seconds": 10.836594213999888
+  },
+  {
+    "batch_first_position": 104,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:548",
+      "math_train:geometry:681"
+    ],
+    "engine_wall_seconds": 34.17670616800024
+  },
+  {
+    "batch_first_position": 104,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:548",
+      "math_train:geometry:681"
+    ],
+    "engine_wall_seconds": 10.623032254999998
+  },
+  {
+    "batch_first_position": 106,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:159",
+      "math_train:precalculus:696"
+    ],
+    "engine_wall_seconds": 34.1671598060002
+  },
+  {
+    "batch_first_position": 106,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:159",
+      "math_train:precalculus:696"
+    ],
+    "engine_wall_seconds": 10.664793595999981
+  },
+  {
+    "batch_first_position": 108,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:670",
+      "math_train:prealgebra:1091"
+    ],
+    "engine_wall_seconds": 34.19695155699992
+  },
+  {
+    "batch_first_position": 108,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:670",
+      "math_train:prealgebra:1091"
+    ],
+    "engine_wall_seconds": 11.102079118999882
+  },
+  {
+    "batch_first_position": 110,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:1186",
+      "math_train:prealgebra:1196"
+    ],
+    "engine_wall_seconds": 33.73586876399986
+  },
+  {
+    "batch_first_position": 110,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:1186",
+      "math_train:prealgebra:1196"
+    ],
+    "engine_wall_seconds": 9.494806531999984
+  },
+  {
+    "batch_first_position": 110,
+    "round": 2,
+    "uids": [
+      "math_train:prealgebra:1186"
+    ],
+    "engine_wall_seconds": 1.9041852349996589
+  },
+  {
+    "batch_first_position": 110,
+    "round": 3,
+    "uids": [
+      "math_train:prealgebra:1186"
+    ],
+    "engine_wall_seconds": 0.33571381399997335
+  },
+  {
+    "batch_first_position": 112,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:363",
+      "math_train:intermediate_algebra:1201"
+    ],
+    "engine_wall_seconds": 34.18910871099979
+  },
+  {
+    "batch_first_position": 112,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:363",
+      "math_train:intermediate_algebra:1201"
+    ],
+    "engine_wall_seconds": 11.474364553000214
+  },
+  {
+    "batch_first_position": 114,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:229",
+      "math_train:algebra:1158"
+    ],
+    "engine_wall_seconds": 34.15861605800001
+  },
+  {
+    "batch_first_position": 114,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:229",
+      "math_train:algebra:1158"
+    ],
+    "engine_wall_seconds": 11.471222178000062
+  },
+  {
+    "batch_first_position": 116,
+    "round": 0,
+    "uids": [
+      "math_train:precalculus:49",
+      "math_train:geometry:341"
+    ],
+    "engine_wall_seconds": 34.21619295999972
+  },
+  {
+    "batch_first_position": 116,
+    "round": 1,
+    "uids": [
+      "math_train:precalculus:49",
+      "math_train:geometry:341"
+    ],
+    "engine_wall_seconds": 11.423795271000017
+  },
+  {
+    "batch_first_position": 118,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:34",
+      "math_train:prealgebra:500"
+    ],
+    "engine_wall_seconds": 34.2607842919997
+  },
+  {
+    "batch_first_position": 118,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:34",
+      "math_train:prealgebra:500"
+    ],
+    "engine_wall_seconds": 11.534795735999978
+  },
+  {
+    "batch_first_position": 120,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:117",
+      "math_train:intermediate_algebra:732"
+    ],
+    "engine_wall_seconds": 33.19499029799999
+  },
+  {
+    "batch_first_position": 120,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:117",
+      "math_train:intermediate_algebra:732"
+    ],
+    "engine_wall_seconds": 10.788441463999789
+  },
+  {
+    "batch_first_position": 120,
+    "round": 2,
+    "uids": [
+      "math_train:counting_and_probability:117"
+    ],
+    "engine_wall_seconds": 9.417831110999941
+  },
+  {
+    "batch_first_position": 120,
+    "round": 3,
+    "uids": [
+      "math_train:counting_and_probability:117"
+    ],
+    "engine_wall_seconds": 6.005181287000141
+  },
+  {
+    "batch_first_position": 122,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:596",
+      "math_train:intermediate_algebra:828"
+    ],
+    "engine_wall_seconds": 33.789385894000134
+  },
+  {
+    "batch_first_position": 122,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:596",
+      "math_train:intermediate_algebra:828"
+    ],
+    "engine_wall_seconds": 10.76998860599997
+  },
+  {
+    "batch_first_position": 122,
+    "round": 2,
+    "uids": [
+      "math_train:counting_and_probability:596"
+    ],
+    "engine_wall_seconds": 2.7306081490000906
+  },
+  {
+    "batch_first_position": 122,
+    "round": 3,
+    "uids": [
+      "math_train:counting_and_probability:596"
+    ],
+    "engine_wall_seconds": 10.591125364000163
+  },
+  {
+    "batch_first_position": 124,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:352",
+      "math_train:prealgebra:840"
+    ],
+    "engine_wall_seconds": 34.174606026999754
+  },
+  {
+    "batch_first_position": 124,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:352",
+      "math_train:prealgebra:840"
+    ],
+    "engine_wall_seconds": 11.519023612000183
+  },
+  {
+    "batch_first_position": 126,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:714",
+      "math_train:geometry:424"
+    ],
+    "engine_wall_seconds": 34.21276220899972
+  },
+  {
+    "batch_first_position": 126,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:714",
+      "math_train:geometry:424"
+    ],
+    "engine_wall_seconds": 11.484406630000194
+  },
+  {
+    "batch_first_position": 128,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:580",
+      "math_train:geometry:679"
+    ],
+    "engine_wall_seconds": 34.168864500999916
+  },
+  {
+    "batch_first_position": 128,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:580",
+      "math_train:geometry:679"
+    ],
+    "engine_wall_seconds": 10.372496714000135
+  },
+  {
+    "batch_first_position": 130,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:639",
+      "math_train:prealgebra:824"
+    ],
+    "engine_wall_seconds": 34.174562544999844
+  },
+  {
+    "batch_first_position": 130,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:639",
+      "math_train:prealgebra:824"
+    ],
+    "engine_wall_seconds": 11.519964691000041
+  },
+  {
+    "batch_first_position": 132,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:393",
+      "math_train:geometry:260"
+    ],
+    "engine_wall_seconds": 34.24946098500004
+  },
+  {
+    "batch_first_position": 132,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:393",
+      "math_train:geometry:260"
+    ],
+    "engine_wall_seconds": 11.501710491999802
+  },
+  {
+    "batch_first_position": 134,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:892",
+      "math_train:counting_and_probability:310"
+    ],
+    "engine_wall_seconds": 34.195620698999846
+  },
+  {
+    "batch_first_position": 134,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:892",
+      "math_train:counting_and_probability:310"
+    ],
+    "engine_wall_seconds": 11.48630437599968
+  },
+  {
+    "batch_first_position": 136,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:1258",
+      "math_train:intermediate_algebra:1232"
+    ],
+    "engine_wall_seconds": 34.176840184999946
+  },
+  {
+    "batch_first_position": 136,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:1258",
+      "math_train:intermediate_algebra:1232"
+    ],
+    "engine_wall_seconds": 11.520959401000255
+  },
+  {
+    "batch_first_position": 138,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:148",
+      "math_train:counting_and_probability:96"
+    ],
+    "engine_wall_seconds": 34.17692447299987
+  },
+  {
+    "batch_first_position": 138,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:148",
+      "math_train:counting_and_probability:96"
+    ],
+    "engine_wall_seconds": 11.51635760299996
+  },
+  {
+    "batch_first_position": 140,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:991",
+      "math_train:number_theory:301"
+    ],
+    "engine_wall_seconds": 34.021458016
+  },
+  {
+    "batch_first_position": 140,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:991",
+      "math_train:number_theory:301"
+    ],
+    "engine_wall_seconds": 10.608627384000101
+  },
+  {
+    "batch_first_position": 142,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:1044",
+      "math_train:precalculus:348"
+    ],
+    "engine_wall_seconds": 34.13819845900025
+  },
+  {
+    "batch_first_position": 142,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:1044",
+      "math_train:precalculus:348"
+    ],
+    "engine_wall_seconds": 10.491463778000252
+  },
+  {
+    "batch_first_position": 144,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:157",
+      "math_train:algebra:554"
+    ],
+    "engine_wall_seconds": 33.681509000000005
+  },
+  {
+    "batch_first_position": 144,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:157",
+      "math_train:algebra:554"
+    ],
+    "engine_wall_seconds": 11.349041637000028
+  },
+  {
+    "batch_first_position": 146,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:566",
+      "math_train:number_theory:77"
+    ],
+    "engine_wall_seconds": 33.56551369999988
+  },
+  {
+    "batch_first_position": 146,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:566",
+      "math_train:number_theory:77"
+    ],
+    "engine_wall_seconds": 10.532512440000119
+  },
+  {
+    "batch_first_position": 146,
+    "round": 2,
+    "uids": [
+      "math_train:counting_and_probability:566"
+    ],
+    "engine_wall_seconds": 9.814479341000151
+  },
+  {
+    "batch_first_position": 148,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:380",
+      "math_train:precalculus:549"
+    ],
+    "engine_wall_seconds": 33.80971508899984
+  },
+  {
+    "batch_first_position": 148,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:380",
+      "math_train:precalculus:549"
+    ],
+    "engine_wall_seconds": 11.38498456599973
+  },
+  {
+    "batch_first_position": 150,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:142",
+      "math_train:prealgebra:842"
+    ],
+    "engine_wall_seconds": 33.790821736
+  },
+  {
+    "batch_first_position": 150,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:142",
+      "math_train:prealgebra:842"
+    ],
+    "engine_wall_seconds": 11.251459183000406
+  },
+  {
+    "batch_first_position": 152,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:664",
+      "math_train:counting_and_probability:39"
+    ],
+    "engine_wall_seconds": 33.7716353400001
+  },
+  {
+    "batch_first_position": 152,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:664",
+      "math_train:counting_and_probability:39"
+    ],
+    "engine_wall_seconds": 11.373210840999946
+  },
+  {
+    "batch_first_position": 154,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1088",
+      "math_train:counting_and_probability:455"
+    ],
+    "engine_wall_seconds": 33.683516960999896
+  },
+  {
+    "batch_first_position": 154,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1088",
+      "math_train:counting_and_probability:455"
+    ],
+    "engine_wall_seconds": 10.609633357999883
+  },
+  {
+    "batch_first_position": 156,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:920",
+      "math_train:precalculus:376"
+    ],
+    "engine_wall_seconds": 33.76656965000029
+  },
+  {
+    "batch_first_position": 156,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:920",
+      "math_train:precalculus:376"
+    ],
+    "engine_wall_seconds": 11.363603929999954
+  },
+  {
+    "batch_first_position": 158,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1422",
+      "math_train:precalculus:88"
+    ],
+    "engine_wall_seconds": 33.94723843099973
+  },
+  {
+    "batch_first_position": 158,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1422",
+      "math_train:precalculus:88"
+    ],
+    "engine_wall_seconds": 11.37874028899978
+  },
+  {
+    "batch_first_position": 160,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:179",
+      "math_train:number_theory:154"
+    ],
+    "engine_wall_seconds": 33.52825933000031
+  },
+  {
+    "batch_first_position": 160,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:179",
+      "math_train:number_theory:154"
+    ],
+    "engine_wall_seconds": 10.758026881000205
+  },
+  {
+    "batch_first_position": 160,
+    "round": 2,
+    "uids": [
+      "math_train:number_theory:154"
+    ],
+    "engine_wall_seconds": 10.447882227000264
+  },
+  {
+    "batch_first_position": 162,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:858",
+      "math_train:geometry:562"
+    ],
+    "engine_wall_seconds": 33.75641009999981
+  },
+  {
+    "batch_first_position": 162,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:858",
+      "math_train:geometry:562"
+    ],
+    "engine_wall_seconds": 10.720045937000123
+  },
+  {
+    "batch_first_position": 164,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:781",
+      "math_train:precalculus:169"
+    ],
+    "engine_wall_seconds": 33.645948794000105
+  },
+  {
+    "batch_first_position": 164,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:781",
+      "math_train:precalculus:169"
+    ],
+    "engine_wall_seconds": 10.464146433000224
+  },
+  {
+    "batch_first_position": 166,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1712",
+      "math_train:number_theory:223"
+    ],
+    "engine_wall_seconds": 33.22160952499962
+  },
+  {
+    "batch_first_position": 166,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1712",
+      "math_train:number_theory:223"
+    ],
+    "engine_wall_seconds": 5.861530997000045
+  },
+  {
+    "batch_first_position": 166,
+    "round": 2,
+    "uids": [
+      "math_train:algebra:1712"
+    ],
+    "engine_wall_seconds": 0.5328661679996003
+  },
+  {
+    "batch_first_position": 168,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1402",
+      "math_train:number_theory:802"
+    ],
+    "engine_wall_seconds": 33.71620109699961
+  },
+  {
+    "batch_first_position": 168,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1402",
+      "math_train:number_theory:802"
+    ],
+    "engine_wall_seconds": 11.309713464999732
+  },
+  {
+    "batch_first_position": 170,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:954",
+      "math_train:precalculus:380"
+    ],
+    "engine_wall_seconds": 33.731238893999944
+  },
+  {
+    "batch_first_position": 170,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:954",
+      "math_train:precalculus:380"
+    ],
+    "engine_wall_seconds": 11.325911939999969
+  },
+  {
+    "batch_first_position": 172,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:678",
+      "math_train:counting_and_probability:70"
+    ],
+    "engine_wall_seconds": 33.73710000400024
+  },
+  {
+    "batch_first_position": 172,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:678",
+      "math_train:counting_and_probability:70"
+    ],
+    "engine_wall_seconds": 11.45189382099943
+  },
+  {
+    "batch_first_position": 174,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:428",
+      "math_train:number_theory:816"
+    ],
+    "engine_wall_seconds": 33.70708741100043
+  },
+  {
+    "batch_first_position": 174,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:428",
+      "math_train:number_theory:816"
+    ],
+    "engine_wall_seconds": 10.939874837000389
+  },
+  {
+    "batch_first_position": 176,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:858",
+      "math_train:intermediate_algebra:677"
+    ],
+    "engine_wall_seconds": 33.82332749299985
+  },
+  {
+    "batch_first_position": 176,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:858",
+      "math_train:intermediate_algebra:677"
+    ],
+    "engine_wall_seconds": 11.334640598000078
+  },
+  {
+    "batch_first_position": 178,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:880",
+      "math_train:counting_and_probability:747"
+    ],
+    "engine_wall_seconds": 33.75542650500029
+  },
+  {
+    "batch_first_position": 178,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:880",
+      "math_train:counting_and_probability:747"
+    ],
+    "engine_wall_seconds": 10.513748064000538
+  },
+  {
+    "batch_first_position": 180,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:95",
+      "math_train:prealgebra:1104"
+    ],
+    "engine_wall_seconds": 33.771992827999384
+  },
+  {
+    "batch_first_position": 180,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:95",
+      "math_train:prealgebra:1104"
+    ],
+    "engine_wall_seconds": 10.51912568500029
+  },
+  {
+    "batch_first_position": 182,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:555",
+      "math_train:intermediate_algebra:442"
+    ],
+    "engine_wall_seconds": 33.76592935999997
+  },
+  {
+    "batch_first_position": 182,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:555",
+      "math_train:intermediate_algebra:442"
+    ],
+    "engine_wall_seconds": 10.549081582000326
+  },
+  {
+    "batch_first_position": 184,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:685",
+      "math_train:algebra:570"
+    ],
+    "engine_wall_seconds": 33.81493403599961
+  },
+  {
+    "batch_first_position": 184,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:685",
+      "math_train:algebra:570"
+    ],
+    "engine_wall_seconds": 11.352255886999956
+  },
+  {
+    "batch_first_position": 186,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:656",
+      "math_train:prealgebra:706"
+    ],
+    "engine_wall_seconds": 33.69877075000022
+  },
+  {
+    "batch_first_position": 186,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:656",
+      "math_train:prealgebra:706"
+    ],
+    "engine_wall_seconds": 10.455386218999593
+  },
+  {
+    "batch_first_position": 188,
+    "round": 0,
+    "uids": [
+      "math_train:counting_and_probability:118",
+      "math_train:intermediate_algebra:1100"
+    ],
+    "engine_wall_seconds": 33.55280832100016
+  },
+  {
+    "batch_first_position": 188,
+    "round": 1,
+    "uids": [
+      "math_train:counting_and_probability:118",
+      "math_train:intermediate_algebra:1100"
+    ],
+    "engine_wall_seconds": 10.564349868000136
+  },
+  {
+    "batch_first_position": 188,
+    "round": 2,
+    "uids": [
+      "math_train:counting_and_probability:118"
+    ],
+    "engine_wall_seconds": 8.185907471999599
+  },
+  {
+    "batch_first_position": 190,
+    "round": 0,
+    "uids": [
+      "math_train:intermediate_algebra:786",
+      "math_train:intermediate_algebra:287"
+    ],
+    "engine_wall_seconds": 33.69258004400035
+  },
+  {
+    "batch_first_position": 190,
+    "round": 1,
+    "uids": [
+      "math_train:intermediate_algebra:786",
+      "math_train:intermediate_algebra:287"
+    ],
+    "engine_wall_seconds": 11.302940052999475
+  },
+  {
+    "batch_first_position": 192,
+    "round": 0,
+    "uids": [
+      "math_train:geometry:212",
+      "math_train:intermediate_algebra:269"
+    ],
+    "engine_wall_seconds": 33.86692138200033
+  },
+  {
+    "batch_first_position": 192,
+    "round": 1,
+    "uids": [
+      "math_train:geometry:212",
+      "math_train:intermediate_algebra:269"
+    ],
+    "engine_wall_seconds": 11.31859171799988
+  },
+  {
+    "batch_first_position": 194,
+    "round": 0,
+    "uids": [
+      "math_train:number_theory:48",
+      "math_train:number_theory:295"
+    ],
+    "engine_wall_seconds": 33.14480782099963
+  },
+  {
+    "batch_first_position": 194,
+    "round": 1,
+    "uids": [
+      "math_train:number_theory:48",
+      "math_train:number_theory:295"
+    ],
+    "engine_wall_seconds": 8.674768578000112
+  },
+  {
+    "batch_first_position": 194,
+    "round": 2,
+    "uids": [
+      "math_train:number_theory:295"
+    ],
+    "engine_wall_seconds": 0.2890334769999754
+  },
+  {
+    "batch_first_position": 194,
+    "round": 3,
+    "uids": [
+      "math_train:number_theory:295"
+    ],
+    "engine_wall_seconds": 0.4138308949995917
+  },
+  {
+    "batch_first_position": 196,
+    "round": 0,
+    "uids": [
+      "math_train:algebra:1723",
+      "math_train:intermediate_algebra:878"
+    ],
+    "engine_wall_seconds": 33.693379671
+  },
+  {
+    "batch_first_position": 196,
+    "round": 1,
+    "uids": [
+      "math_train:algebra:1723",
+      "math_train:intermediate_algebra:878"
+    ],
+    "engine_wall_seconds": 10.568104758000118
+  },
+  {
+    "batch_first_position": 198,
+    "round": 0,
+    "uids": [
+      "math_train:prealgebra:600",
+      "math_train:counting_and_probability:199"
+    ],
+    "engine_wall_seconds": 33.57725551600015
+  },
+  {
+    "batch_first_position": 198,
+    "round": 1,
+    "uids": [
+      "math_train:prealgebra:600",
+      "math_train:counting_and_probability:199"
+    ],
+    "engine_wall_seconds": 10.480535687000156
+  },
+  {
+    "batch_first_position": 198,
+    "round": 2,
+    "uids": [
+      "math_train:counting_and_probability:199"
+    ],
+    "engine_wall_seconds": 8.264439659000345
+  }
+]

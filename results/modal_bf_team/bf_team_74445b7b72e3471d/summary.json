@@ -1,0 +1,32 @@
+{
+  "complete": true,
+  "problems": 200,
+  "correct": 105,
+  "accuracy": 0.525,
+  "average_generated_tokens": 2842.235,
+  "average_charged_tokens": 2844.485,
+  "average_request_latency_seconds": 156.498244090035,
+  "median_request_latency_seconds": 158.96209460649993,
+  "answer_coverage": 0.535,
+  "truncation_rate": 0.135,
+  "answer_truncation_rate": 0.135,
+  "forced_think_end_rate": 0.445,
+  "average_thinking_generated_tokens": 2352.005,
+  "average_answer_generated_tokens": 490.23,
+  "average_inserted_tokens": 2.25,
+  "average_wait_interventions": 1.805,
+  "total_wait_interventions": 361,
+  "problems_with_wait": 127,
+  "wait_intervention_distribution": {
+    "0": 73,
+    "1": 8,
+    "2": 4,
+    "3": 115
+  },
+  "total_recorded_engine_batch_seconds": 16809.291210583982,
+  "total_budget": 4096,
+  "think_limit": 3072,
+  "max_waits": 3,
+  "method": "budget_forcing",
+  "evaluation_version": "math500-v5-wrapped-labels"
+}

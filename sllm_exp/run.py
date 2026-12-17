@@ -13,12 +13,15 @@ from statistics import mean
 import sys
 import time
 
-from .data import DATA_PATH, SHA256, SOURCE, load_math500, select_rows
+from .data import (DATA_PATH, SHA256, SOURCE, load_math500,
+                   load_shared_baseline, select_rows)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="MATH-500 single/BF/Continue experiments")
+    p = argparse.ArgumentParser(description="Original-problem single/BF/Continue experiments")
     p.add_argument("--check-data", action="store_true", help="Validate dataset without loading a model")
+    p.add_argument("--dataset-dir", type=Path,
+                   help="Fixed shared_baseline_train200_v1 directory (default: MATH-500)")
     p.add_argument("--method", choices=["single", "bf", "continue"])
     p.add_argument("--model", help="Explicit HF model ID, e.g. Qwen/Qwen3-14B")
     p.add_argument("--sc-repo", type=Path, help="self_consistency repository or CACTest submodule with the shared v5 scorer")
@@ -31,7 +34,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--num-problems", type=int, default=5)
     p.add_argument("--budget", type=int, default=2048)
     p.add_argument("--think-limit", type=int, default=1536)
-    p.add_argument("--max-waits", type=int, default=1)
+    p.add_argument("--max-waits", type=int, default=3)
     p.add_argument("--wait-text", choices=["Wait", " Wait"], default="Wait",
                    help="Text inserted after rejecting a thinking end; the archived pilot used ' Wait'")
     p.add_argument("--prefix-tokens", type=int, default=512)
@@ -40,8 +43,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--output", type=Path, help="New or resumable output directory")
     args = p.parse_args(argv)
-    if not args.check_data and not all((args.method, args.model, args.output)):
-        p.error("--method, --model, and --output are required unless --check-data")
+    if not args.check_data and (not args.method or not args.output or
+                                (not args.model and not args.dataset_dir)):
+        p.error("--method and --output are required; --model is also required for MATH-500")
     return args
 
 
@@ -110,6 +114,11 @@ def _summarize(path: Path) -> dict:
         "truncation_rate": mean(r["truncated"] for r in results),
         "forced_think_end_rate": mean(r["forced_think_end"] for r in results),
         "mean_wait_interventions": mean(r["wait_interventions"] for r in results),
+        "total_wait_interventions": sum(r["wait_interventions"] for r in results),
+        "rollouts_with_wait": sum(r["wait_interventions"] > 0 for r in results),
+        "wait_intervention_distribution": {
+            str(n): sum(r["wait_interventions"] == n for r in results)
+            for n in sorted({r["wait_interventions"] for r in results})},
         "missing_think_start_count": sum(r["finish_reason"] == "missing_think_start" for r in results),
         "mean_charged_tokens_per_rollout": mean(r["charged_tokens"] for r in results),
         "mean_input_tokens_processed_per_rollout": mean(r["input_tokens_processed"] for r in results),
@@ -121,11 +130,30 @@ def _summarize(path: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    rows = load_math500()
+    shared = load_shared_baseline(args.dataset_dir) if args.dataset_dir else None
+    rows = shared.rows if shared else load_math500()
+    dataset_path = shared.directory / "problems.jsonl" if shared else DATA_PATH
+    dataset_hash = shared.sha256 if shared else SHA256
+    dataset_source = shared.protocol["format_version"] if shared else SOURCE
     if args.check_data:
-        print(json.dumps({"path": str(DATA_PATH), "rows": len(rows), "sha256": SHA256,
-                          "source": SOURCE}, indent=2))
+        print(json.dumps({"path": str(dataset_path), "rows": len(rows),
+                          "sha256": dataset_hash, "source": dataset_source,
+                          "file_hashes": shared.file_hashes if shared else None}, indent=2))
         return 0
+    if shared:
+        protocol = shared.protocol
+        args.model = args.model or protocol["model"]
+        args.revision = args.revision or protocol["model_revision"]
+        if (args.model != protocol["model"] or
+                args.revision != protocol["model_revision"] or
+                args.quantization != protocol["quantization"] or
+                args.seed != protocol["seed"] or
+                args.budget not in protocol["budgets"] or
+                protocol["dtype"] != "bfloat16" or
+                protocol["enable_thinking"] is not True or
+                (protocol["temperature"], protocol["top_p"], protocol["top_k"]) !=
+                (0.6, 0.95, 20)):
+            raise ValueError("Run settings differ from the fixed shared baseline protocol")
     selected = select_rows(rows, args.start_index, args.num_problems)
     from .scoring import load_shared_scorer, resolve_sc_repo, score_final
     sc_repo = resolve_sc_repo(args.sc_repo)
@@ -148,8 +176,13 @@ def main(argv: list[str] | None = None) -> int:
         0 < args.action_tokens < args.budget - args.prefix_tokens and args.k >= 1
     ):
         raise ValueError("Continue requires prefix + action < budget and K >= 1")
-    default_template = Path(__file__).resolve().parents[1] / "prompt.txt"
-    template = (args.prompt_file or default_template).read_text(encoding="utf-8")
+    default_template = (shared.directory / "prompt.txt" if shared else
+                        Path(__file__).resolve().parents[1] / "prompt.txt")
+    template_path = args.prompt_file or default_template
+    template_bytes = template_path.read_bytes()
+    if shared and hashlib.sha256(template_bytes).hexdigest() != shared.protocol["prompt_sha256"]:
+        raise ValueError("Prompt file differs from the fixed shared baseline protocol")
+    template = template_bytes.decode("utf-8")
     # Fail before model download if template formatting is invalid.
     if template.count("{question}") != 1:
         raise ValueError("Prompt needs exactly one {question} placeholder")
@@ -161,8 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         "num_problems": args.num_problems, "budget": args.budget,
         "think_limit": args.think_limit, "max_waits": args.max_waits,
         "prefix_tokens": args.prefix_tokens, "action_tokens": args.action_tokens,
-        "k": args.k, "seed": args.seed, "dataset_sha256": SHA256,
-        "dataset_source": SOURCE,
+        "k": args.k, "seed": args.seed, "dataset_sha256": dataset_hash,
+        "dataset_source": dataset_source,
+        "dataset_file_hashes": shared.file_hashes if shared else None,
+        "dataset_protocol": shared.protocol if shared else None,
         "scorer": scorer.EVALUATION_VERSION,
         "sc_repo_commit": sc_commit,
         "scorer_source_sha256": sc_hashes,
@@ -218,11 +253,19 @@ def main(argv: list[str] | None = None) -> int:
     manifest["gpu_names"] = [backend.torch.cuda.get_device_name(i)
                              for i in range(backend.torch.cuda.device_count())]
     _write_json(manifest_path, manifest)
+    # Verify every selected prompt against the dataset's exact tokenizer IDs
+    # before any model generation, so a tokenizer mismatch cannot yield a
+    # partially completed 200-problem run.
+    prompt_infos = {}
+    for index, item in selected:
+        prompt_infos[index] = backend.prompt_info(item["problem"])
+        if shared and prompt_infos[index]["ids"] != item["prompt_ids"]:
+            raise ValueError(f"Prompt token IDs differ from shared baseline at row {index} ({item['unique_id']})")
     with results_path.open("a", encoding="utf-8") as f:
         for index, item in selected:
             if index in completed:
                 continue
-            prompt_info = backend.prompt_info(item["problem"])
+            prompt_info = prompt_infos[index]
             prompt = prompt_info["ids"]
             problem_seed = (args.seed + index) % (2**32)
             if args.method == "single":
@@ -250,11 +293,10 @@ def main(argv: list[str] | None = None) -> int:
             if early_output is not None:
                 targets.append((-1, early_output, "early_completion"))
             for rollout, result, role in targets:
-                # SC grades the full decoded response after confirming that
-                # thinking ended. Use the same scorer input for BF; the
-                # evaluator itself keeps only text after the last </think>.
-                clean_decode = getattr(backend, "decode_clean", backend.decode)
-                scorable_response = (clean_decode(result.output_ids)
+                # SC grades the raw decoded response after confirming that
+                # thinking ended. Preserve </think> so the shared extractor
+                # cannot accidentally read a label from the reasoning text.
+                scorable_response = (backend.decode(result.output_ids)
                                      if result.final_text is not None else None)
                 score = score_final(item["answer"], scorable_response,
                                     question=item["problem"], sc_repo=sc_repo)

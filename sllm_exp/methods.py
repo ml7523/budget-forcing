@@ -56,7 +56,7 @@ def single(backend: Backend, prompt: list[int], budget: int, seed: int) -> Resul
 
 def budget_forcing(
     backend: Backend, prompt: list[int], budget: int, think_limit: int,
-    seed: int, max_waits: int = 1, wait_text: str = "Wait",
+    seed: int, max_waits: int = 3, wait_text: str = "Wait",
 ) -> Result:
     if budget < 3 or not 1 < think_limit < budget or type(max_waits) is not int or max_waits < 0:
         raise ValueError("Need 1 < think_limit < total budget and max_waits >= 0")

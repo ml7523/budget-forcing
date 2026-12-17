@@ -1,0 +1,18 @@
+{
+  "subjects": {
+    "prealgebra": 32,
+    "geometry": 29,
+    "algebra": 44,
+    "counting_and_probability": 29,
+    "precalculus": 24,
+    "intermediate_algebra": 25,
+    "number_theory": 17
+  },
+  "levels": {
+    "Level 5": 58,
+    "Level 3": 54,
+    "Level 4": 45,
+    "Level 1": 9,
+    "Level 2": 34
+  }
+}
